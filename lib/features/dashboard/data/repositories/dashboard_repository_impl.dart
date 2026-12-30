@@ -15,6 +15,7 @@ import 'package:paapp/features/installments/data/datasources/installment_local_d
 import 'package:paapp/features/installments/domain/entities/installment_enums.dart';
 import 'package:paapp/features/persons/data/datasources/person_local_datasource.dart';
 import 'package:paapp/features/persons/data/repositories/person_repository_impl.dart';
+import 'package:paapp/features/persons/domain/entities/person_enums.dart';
 import 'package:paapp/features/recurring_bills/data/datasources/recurring_bill_local_datasource.dart';
 import 'package:paapp/features/recurring_bills/data/mappers/recurring_bill_mapper.dart';
 import 'package:paapp/features/recurring_bills/domain/entities/bill_occurrence_entity.dart';
@@ -370,13 +371,19 @@ class DashboardRepositoryImpl implements DashboardRepository {
 
       var totalReceivableFromPersons = 0;
       var totalDebtToPersons = 0;
-      var monthPersonsDebtAmount = 0;
+      const monthPersonsDebtAmount = 0;
+      final upcomingPersonDebtCandidates = <UpcomingPersonDebtPreviewEntity>[];
       if (_personLocalDataSource != null) {
         final persons = await _personLocalDataSource.getAllPersons();
         final openEntries = await _personLocalDataSource.getAllOpenEntries();
+        final personNameById = <int, String>{
+          for (final person in persons)
+            if (person.id != null) person.id!: person.name,
+        };
+        final settledByTargetId = <int, int>{};
         final balanceByPerson = <int, int>{};
-        final safeToSpendBalanceByPerson = <int, int>{};
         for (final entry in openEntries) {
+          final entryType = PersonEntryType.fromCode(entry.type);
           final delta = PersonRepositoryImpl.deltaForEntryType(
             entry.type,
             entry.amount,
@@ -386,17 +393,11 @@ class DashboardRepositoryImpl implements DashboardRepository {
             (prev) => prev + delta,
             ifAbsent: () => delta,
           );
-          final isDueWithinMonth = entry.dueDate == null ||
-              JalaliDateUtils.compareJalaliDay(
-                    JalaliDateUtils.jalaliFromEpoch(entry.dueDate!),
-                    monthEnd,
-                  ) <=
-                  0;
-          if (isDueWithinMonth) {
-            safeToSpendBalanceByPerson.update(
-              entry.personId,
-              (prev) => prev + delta,
-              ifAbsent: () => delta,
+          if (entry.targetEntryId != null && entryType.isSettlement) {
+            settledByTargetId.update(
+              entry.targetEntryId!,
+              (prev) => prev + entry.amount,
+              ifAbsent: () => entry.amount,
             );
           }
         }
@@ -408,14 +409,42 @@ class DashboardRepositoryImpl implements DashboardRepository {
           } else if (net < 0) {
             totalDebtToPersons += net.abs();
           }
-          if (person.includeInNetWorth) {
-            final safeNet = safeToSpendBalanceByPerson[person.id!] ?? 0;
-            if (safeNet < 0) {
-              monthPersonsDebtAmount += safeNet.abs();
-            }
-          }
+        }
+        for (final entry in openEntries) {
+          final entryId = entry.id;
+          final dueDateEpoch = entry.dueDate;
+          if (entryId == null || dueDateEpoch == null) continue;
+          final entryType = PersonEntryType.fromCode(entry.type);
+          if (entryType != PersonEntryType.debtIncrease) continue;
+          final remaining = math.max(
+            0,
+            entry.amount - (settledByTargetId[entryId] ?? 0),
+          );
+          if (remaining <= 0) continue;
+          final dueJalali = JalaliDateUtils.jalaliFromEpoch(dueDateEpoch);
+          final daysOffset = JalaliDateUtils.daysBetweenJalali(
+            today,
+            dueJalali,
+          );
+          upcomingPersonDebtCandidates.add(
+            UpcomingPersonDebtPreviewEntity(
+              entryId: entryId,
+              personId: entry.personId,
+              personName: personNameById[entry.personId] ?? 'شخص',
+              title: entry.title,
+              remainingAmount: remaining,
+              dueDateEpoch: dueDateEpoch,
+              isOverdue: daysOffset < 0,
+              isDueToday: daysOffset == 0,
+              daysOffsetFromToday: daysOffset,
+            ),
+          );
         }
       }
+      upcomingPersonDebtCandidates.sort(
+        (a, b) => a.dueDateEpoch.compareTo(b.dueDateEpoch),
+      );
+      final upcomingPersonDebts = upcomingPersonDebtCandidates.take(5).toList();
 
       final totalMonthlyCommitments = monthInstallmentsAmount +
           monthBillsAmount +
@@ -458,6 +487,7 @@ class DashboardRepositoryImpl implements DashboardRepository {
           upcomingInstallments: upcomingPreview,
           upcomingBills: upcomingBills,
           upcomingCheques: upcomingCheques,
+          upcomingPersonDebts: upcomingPersonDebts,
           chequeCoverageWarnings: chequeCoverageWarnings,
         ),
       );

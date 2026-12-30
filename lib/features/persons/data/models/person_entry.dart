@@ -24,10 +24,17 @@ import 'package:paapp/features/persons/data/models/settlement_checkpoint.dart';
       entity: SettlementCheckpoint,
       onDelete: ForeignKeyAction.setNull,
     ),
+    ForeignKey(
+      childColumns: ['target_entry_id'],
+      parentColumns: ['id'],
+      entity: PersonEntry,
+      onDelete: ForeignKeyAction.setNull,
+    ),
   ],
   indices: [
     Index(value: ['person_id']),
     Index(value: ['entry_date']),
+    Index(value: ['target_entry_id']),
   ],
 )
 class PersonEntry {
@@ -51,6 +58,8 @@ class PersonEntry {
   final int? linkedAccountTxId;
   @ColumnInfo(name: 'settlement_id')
   final int? settlementId;
+  @ColumnInfo(name: 'target_entry_id')
+  final int? targetEntryId;
 
   const PersonEntry({
     this.id,
@@ -65,5 +74,6 @@ class PersonEntry {
     this.receiptPath,
     this.linkedAccountTxId,
     this.settlementId,
+    this.targetEntryId,
   });
 }

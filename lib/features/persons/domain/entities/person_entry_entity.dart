@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:equatable/equatable.dart';
 import 'package:paapp/core/utils/jalali_date_utils.dart';
 import 'package:paapp/features/persons/domain/entities/person_entry_item_entity.dart';
@@ -18,6 +20,8 @@ class PersonEntryEntity extends Equatable {
   final int? linkedAccountTxId;
   final int? linkedAccountId;
   final int? settlementId;
+  final int? targetEntryId;
+  final int settledAmount;
   final List<PersonEntryItemEntity> items;
 
   const PersonEntryEntity({
@@ -34,6 +38,8 @@ class PersonEntryEntity extends Equatable {
     this.linkedAccountTxId,
     this.linkedAccountId,
     this.settlementId,
+    this.targetEntryId,
+    this.settledAmount = 0,
     this.items = const [],
   });
 
@@ -42,6 +48,14 @@ class PersonEntryEntity extends Equatable {
   bool get hasItems => items.isNotEmpty;
 
   int get signedAmount => type.signedDelta(amount);
+
+  int get remainingAmount =>
+      type.isSettlement ? 0 : math.max(0, amount - settledAmount);
+
+  bool get isItemSettled => !type.isSettlement && remainingAmount == 0;
+
+  bool get hasPartialSettlement =>
+      !type.isSettlement && settledAmount > 0 && remainingAmount > 0;
 
   Jalali get entryJalali => JalaliDateUtils.jalaliFromEpoch(entryDate);
 
@@ -79,6 +93,8 @@ class PersonEntryEntity extends Equatable {
     int? linkedAccountTxId,
     int? linkedAccountId,
     int? settlementId,
+    int? targetEntryId,
+    int? settledAmount,
     List<PersonEntryItemEntity>? items,
   }) {
     return PersonEntryEntity(
@@ -96,6 +112,8 @@ class PersonEntryEntity extends Equatable {
       linkedAccountTxId: linkedAccountTxId ?? this.linkedAccountTxId,
       linkedAccountId: linkedAccountId ?? this.linkedAccountId,
       settlementId: settlementId ?? this.settlementId,
+      targetEntryId: targetEntryId ?? this.targetEntryId,
+      settledAmount: settledAmount ?? this.settledAmount,
       items: items ?? this.items,
     );
   }
@@ -115,6 +133,8 @@ class PersonEntryEntity extends Equatable {
         linkedAccountTxId,
         linkedAccountId,
         settlementId,
+        targetEntryId,
+        settledAmount,
         items,
       ];
 }

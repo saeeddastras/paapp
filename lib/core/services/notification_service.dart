@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:get/get.dart';
 import 'package:paapp/core/routes/app_routes.dart';
+import 'package:paapp/core/services/alarm_service.dart';
 import 'package:paapp/features/navigation/presentation/controllers/main_navigation_controller.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
@@ -203,9 +204,18 @@ class NotificationService extends GetxService {
   static const int testInstantNotificationId = 999000000;
 
   final NotificationPluginAdapter _adapter;
+  final AlarmService? _nativeAlarmService;
 
-  NotificationService({NotificationPluginAdapter? adapter})
-    : _adapter = adapter ?? _FlutterLocalNotificationsAdapter();
+  NotificationService({
+    NotificationPluginAdapter? adapter,
+    AlarmService? nativeAlarmService,
+  })  : _adapter = adapter ?? _FlutterLocalNotificationsAdapter(),
+        _nativeAlarmService = nativeAlarmService ??
+            (adapter == null &&
+                    !kIsWeb &&
+                    defaultTargetPlatform == TargetPlatform.android
+                ? AlarmService()
+                : null);
 
   bool _initialized = false;
   Future<NotificationService>? _initFuture;
@@ -216,6 +226,7 @@ class NotificationService extends GetxService {
 
   final RxBool notificationsGranted = true.obs;
   final RxBool exactAlarmsGranted = true.obs;
+  final RxBool fullScreenIntentGranted = true.obs;
   final RxInt pendingRemindersCount = 0.obs;
   final RxnString lastSyncError = RxnString();
 
@@ -420,22 +431,35 @@ class NotificationService extends GetxService {
 
     var notifOk = true;
     var exactOk = true;
+    var fullScreenOk = true;
     var pendingCount = 0;
 
     try {
       if (defaultTargetPlatform == TargetPlatform.android) {
         notifOk = (await _adapter.areAndroidNotificationsEnabled()) ?? true;
-        exactOk =
-            (await _adapter.canAndroidScheduleExactNotifications()) ?? true;
+        final nativeAlarms = _nativeAlarmService;
+        if (nativeAlarms != null) {
+          exactOk = await nativeAlarms.canScheduleExactAlarms();
+          fullScreenOk = await nativeAlarms.canUseFullScreenIntent();
+          final nativePending = await nativeAlarms.getScheduledAlarms();
+          pendingCount = nativePending.length;
+        } else {
+          exactOk =
+              (await _adapter.canAndroidScheduleExactNotifications()) ?? true;
+          final pending = await _adapter.pendingNotificationRequests();
+          pendingCount = pending.length;
+        }
+      } else {
+        final pending = await _adapter.pendingNotificationRequests();
+        pendingCount = pending.length;
       }
-      final pending = await _adapter.pendingNotificationRequests();
-      pendingCount = pending.length;
     } catch (_) {
       // Keep safe defaults in unsupported/test environments.
     }
 
     notificationsGranted.value = notifOk;
     exactAlarmsGranted.value = exactOk;
+    fullScreenIntentGranted.value = fullScreenOk;
     pendingRemindersCount.value = pendingCount;
 
     return ReminderPermissionStatus(
@@ -512,10 +536,32 @@ class NotificationService extends GetxService {
     }
   }
 
+  Future<bool> openFullScreenIntentSettings() async {
+    final nativeAlarms = _nativeAlarmService;
+    if (nativeAlarms == null) return false;
+    return nativeAlarms.openFullScreenIntentSettings();
+  }
+
   Future<List<PendingNotificationRequest>> getPendingReminders() async {
     await _ensureInitialized();
     if (!_initialized) return const [];
     try {
+      final nativeAlarms = _nativeAlarmService;
+      if (nativeAlarms != null) {
+        final alarms = await nativeAlarms.getScheduledAlarms();
+        final list = alarms
+            .map(
+              (a) => PendingNotificationRequest(
+                a.id,
+                a.title,
+                a.body,
+                a.payload,
+              ),
+            )
+            .toList();
+        pendingRemindersCount.value = list.length;
+        return list;
+      }
       final list = await _adapter.pendingNotificationRequests();
       pendingRemindersCount.value = list.length;
       return list;
@@ -580,6 +626,27 @@ class NotificationService extends GetxService {
     await requestPermissionsIfNeeded();
 
     return _runSerialized(() async {
+      final clampedSeconds = delaySeconds.clamp(3, 300);
+      final nativeAlarms = _nativeAlarmService;
+      if (nativeAlarms != null) {
+        try {
+          await _adapter.cancel(id: testAlarmNotificationId);
+        } catch (_) {}
+        final ok = await nativeAlarms.scheduleAlarm(
+          alarmId: testAlarmNotificationId,
+          triggerAt: DateTime.now().add(Duration(seconds: clampedSeconds)),
+          title: 'تست آلارم حسابداری شخصی',
+          body:
+              'این زنگ آلارم واقعی با AlarmManager ثبت شده و حتی با بسته بودن اپ به صدا درمی‌آید.',
+          payload: 'test_alarm',
+          scope: 'test',
+        );
+        lastSyncError.value =
+            ok ? null : 'ثبت آلارم واقعی روی AlarmManager انجام نشد.';
+        await refreshStatus();
+        return ok;
+      }
+
       try {
         await _adapter.cancel(id: testAlarmNotificationId);
       } catch (_) {}
@@ -589,7 +656,7 @@ class NotificationService extends GetxService {
           ? ((await _adapter.canAndroidScheduleExactNotifications()) ?? false)
           : true;
       final scheduleDate = tz.TZDateTime.from(
-        DateTime.now().add(Duration(seconds: delaySeconds.clamp(3, 300))),
+        DateTime.now().add(Duration(seconds: clampedSeconds)),
         tz.local,
       );
       final details = _buildNotificationDetails(
@@ -648,22 +715,81 @@ class NotificationService extends GetxService {
       ownsId: (_) => true,
       reminders: reminders,
       cancelAllWhenUnscoped: true,
+      scope: 'default',
     );
   }
 
   /// Replaces only scheduled reminders matching [ownsId] inside the 45-day
   /// rolling window, serialized via an async queue so concurrent feature syncs
-  /// (installments, bills, cheques) never race or wipe each other.
+  /// (installments, bills, cheques, persons) never race or wipe each other.
   Future<void> syncScopedRollingWindowReminders({
     required bool Function(int id) ownsId,
     required List<ScheduledReminderPayload> reminders,
     bool cancelAllWhenUnscoped = false,
+    String scope = 'default',
   }) async {
     await _ensureInitialized();
     if (!_initialized) return;
 
     await _runSerialized(() async {
       try {
+        final now = DateTime.now();
+        final windowEnd = now.add(const Duration(days: rollingWindowDays));
+        final filtered = reminders
+            .where(
+              (r) =>
+                  r.scheduledLocalDateTime.isAfter(now) &&
+                  !r.scheduledLocalDateTime.isAfter(windowEnd),
+            )
+            .toList()
+          ..sort(
+            (a, b) =>
+                a.scheduledLocalDateTime.compareTo(b.scheduledLocalDateTime),
+          );
+
+        final nativeAlarms = _nativeAlarmService;
+        if (nativeAlarms != null) {
+          // Clear any legacy plugin notifications in this scope so users do
+          // not receive both a quiet ping and a ringing alarm.
+          try {
+            if (cancelAllWhenUnscoped) {
+              await _adapter.cancelAll();
+            } else {
+              final pending = await _adapter.pendingNotificationRequests();
+              for (final req in pending) {
+                if (ownsId(req.id)) {
+                  await _adapter.cancel(id: req.id);
+                }
+              }
+            }
+          } catch (_) {}
+
+          final entries = filtered
+              .take(60)
+              .map(
+                (item) => NativeAlarmEntry(
+                  id: item.notificationId,
+                  title: item.title,
+                  body: item.body,
+                  triggerAtEpoch:
+                      item.scheduledLocalDateTime.millisecondsSinceEpoch,
+                  payload: item.payload,
+                  scope: scope,
+                ),
+              )
+              .toList();
+          if (cancelAllWhenUnscoped) {
+            await nativeAlarms.cancelAllAlarms();
+          }
+          await nativeAlarms.replaceScopedAlarms(
+            scope: scope,
+            alarms: entries,
+          );
+          lastSyncError.value = null;
+          await refreshStatus();
+          return;
+        }
+
         var remainingBudget = 60;
         if (cancelAllWhenUnscoped) {
           await _adapter.cancelAll();
@@ -681,8 +807,6 @@ class NotificationService extends GetxService {
         }
         if (remainingBudget == 0) return;
 
-        final now = DateTime.now();
-        final windowEnd = now.add(const Duration(days: rollingWindowDays));
         final details = _buildNotificationDetails();
 
         final canExact = (!kIsWeb &&
@@ -692,18 +816,6 @@ class NotificationService extends GetxService {
         final primaryMode = canExact
             ? AndroidScheduleMode.exactAllowWhileIdle
             : AndroidScheduleMode.inexactAllowWhileIdle;
-
-        final filtered = reminders
-            .where(
-              (r) =>
-                  r.scheduledLocalDateTime.isAfter(now) &&
-                  !r.scheduledLocalDateTime.isAfter(windowEnd),
-            )
-            .toList()
-          ..sort(
-            (a, b) =>
-                a.scheduledLocalDateTime.compareTo(b.scheduledLocalDateTime),
-          );
 
         String? firstItemError;
         // Keep well below iOS 64-notification OS limit across all scopes.
@@ -757,6 +869,7 @@ class NotificationService extends GetxService {
     await _ensureInitialized();
     if (!_initialized) return;
     await _runSerialized(() async {
+      await _nativeAlarmService?.cancelAlarm(id);
       await _adapter.cancel(id: id);
       await refreshStatus();
     });
@@ -766,6 +879,7 @@ class NotificationService extends GetxService {
     await _ensureInitialized();
     if (!_initialized) return;
     await _runSerialized(() async {
+      await _nativeAlarmService?.cancelAllAlarms();
       await _adapter.cancelAll();
       await refreshStatus();
     });

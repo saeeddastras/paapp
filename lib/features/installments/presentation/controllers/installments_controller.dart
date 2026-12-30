@@ -32,6 +32,11 @@ class InstallmentsController extends GetxController {
   final RxString searchQuery = ''.obs;
 
   final RxInt totalRemainingDebt = 0.obs;
+  final RxInt totalReceivedLoanAmount = 0.obs;
+  final RxInt totalPlansCount = 0.obs;
+  final RxInt activePlansCount = 0.obs;
+  final RxInt totalInstallmentsCount = 0.obs;
+  final RxInt paidInstallmentsCount = 0.obs;
   final RxInt overduePlansCount = 0.obs;
   final RxInt bankPlansCount = 0.obs;
   final RxInt nonBankPlansCount = 0.obs;
@@ -100,6 +105,11 @@ class InstallmentsController extends GetxController {
         .toLowerCase();
 
     var remainingSum = 0;
+    var receivedLoanSum = 0;
+    var plansCount = 0;
+    var activeCount = 0;
+    var installmentsTotal = 0;
+    var installmentsPaid = 0;
     var paidOrWaivedSum = 0;
     var totalInstallmentsAmountSum = 0;
     var overdueCount = 0;
@@ -110,7 +120,14 @@ class InstallmentsController extends GetxController {
     for (final summary in _allPlans) {
       final plan = summary.plan;
       if (!plan.isCancelled) {
+        plansCount++;
+        installmentsTotal += summary.totalCount;
+        installmentsPaid += summary.paidCount;
+        if (plan.principalAmount != null && plan.principalAmount! > 0) {
+          receivedLoanSum += plan.principalAmount!;
+        }
         if (!summary.isAllSettled) {
+          activeCount++;
           remainingSum += summary.totalRemaining;
         }
         paidOrWaivedSum += summary.totalPaid + summary.totalWaived;
@@ -119,19 +136,24 @@ class InstallmentsController extends GetxController {
         if (summary.hasOverdueAt(today)) {
           overdueCount++;
         }
-      }
 
-      switch (plan.category) {
-        case InstallmentCategory.bankLoan:
-          bankCount++;
-        case InstallmentCategory.personalInstallment:
-          nonBankCount++;
-        case InstallmentCategory.storeBnpl:
-          storeCount++;
+        switch (plan.category) {
+          case InstallmentCategory.bankLoan:
+            bankCount++;
+          case InstallmentCategory.personalInstallment:
+            nonBankCount++;
+          case InstallmentCategory.storeBnpl:
+            storeCount++;
+        }
       }
     }
 
     totalRemainingDebt.value = remainingSum;
+    totalReceivedLoanAmount.value = receivedLoanSum;
+    totalPlansCount.value = plansCount;
+    activePlansCount.value = activeCount;
+    totalInstallmentsCount.value = installmentsTotal;
+    paidInstallmentsCount.value = installmentsPaid;
     overduePlansCount.value = overdueCount;
     bankPlansCount.value = bankCount;
     nonBankPlansCount.value = nonBankCount;

@@ -112,9 +112,18 @@ class PlanDetailController extends GetxController {
       <int, ChequeEntity>{}.obs;
   final RxnString linkedPersonName = RxnString();
 
+  final RxInt selectedScheduleTab = 0.obs;
+  bool _didInitScheduleTab = false;
+
   final RxBool isLoading = false.obs;
   final RxBool isSubmitting = false.obs;
   final RxnString errorMessage = RxnString();
+
+  void setScheduleTab(int index) {
+    final clamped = index == 1 ? 1 : 0;
+    if (selectedScheduleTab.value == clamped) return;
+    selectedScheduleTab.value = clamped;
+  }
 
   @override
   void onInit() {
@@ -144,6 +153,12 @@ class PlanDetailController extends GetxController {
     switch (detailResult) {
       case Success(:final data):
         planSummary.value = data;
+        if (!_didInitScheduleTab) {
+          final hasOpen = data.openInstallmentsCount > 0;
+          final hasPaid = data.paidCount > 0;
+          selectedScheduleTab.value = (!hasOpen && hasPaid) ? 1 : 0;
+          _didInitScheduleTab = true;
+        }
       case Err(:final failure):
         errorMessage.value = failure.message;
     }

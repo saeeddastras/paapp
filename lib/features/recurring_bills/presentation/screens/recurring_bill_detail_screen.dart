@@ -348,7 +348,9 @@ class RecurringBillDetailScreen extends GetView<RecurringBillDetailController> {
                   },
                   child: UiText.t4(
                     text: confirmLabel,
-                    color: ContentColor.onPrimary,
+                    color: confirmColor == null
+                        ? ContentColor.onDanger
+                        : ContentColor.onPrimary,
                   ),
                 ),
               ),

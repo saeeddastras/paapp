@@ -126,7 +126,12 @@ class AddInstallmentPlanController extends GetxController {
   final NumberFormat _decimalFormatter = NumberFormat.decimalPattern();
 
   InstallmentPlanEntity? _editingPlan;
+  InstallmentPlanSummaryEntity? _editingSummary;
+  Jalali? _initialEditDueJalali;
+  final RxBool hasEditDueDateChanged = false.obs;
   bool get isEditMode => _editingPlan != null;
+  InstallmentPlanEntity? get editingPlan => _editingPlan;
+  InstallmentPlanSummaryEntity? get editingSummary => _editingSummary;
 
   @override
   void onInit() {
@@ -149,6 +154,7 @@ class AddInstallmentPlanController extends GetxController {
     if (summary == null) return;
 
     final plan = summary.plan;
+    _editingSummary = summary;
     _editingPlan = plan;
     _hasUserPickedPaymentMethod = true;
 
@@ -163,6 +169,9 @@ class AddInstallmentPlanController extends GetxController {
     if (plan.principalAmount != null && plan.principalAmount! > 0) {
       principalAmountController.text =
           _decimalFormatter.format(plan.principalAmount);
+      parsedPrincipalAmount.value = plan.principalAmount;
+    } else {
+      parsedPrincipalAmount.value = null;
     }
     if (plan.downPayment != null && plan.downPayment! > 0) {
       downPaymentController.text = _decimalFormatter.format(plan.downPayment);
@@ -171,8 +180,7 @@ class AddInstallmentPlanController extends GetxController {
       upfrontFeeController.text = _decimalFormatter.format(plan.upfrontFee);
     }
     if (plan.interestRate != null) {
-      interestRateController.text =
-          _formatDouble(plan.interestRate!);
+      interestRateController.text = _formatDouble(plan.interestRate!);
       parsedInterestRate.value = plan.interestRate;
     }
     if (plan.disbursementDate != null) {
@@ -184,7 +192,19 @@ class AddInstallmentPlanController extends GetxController {
     totalAmountController.text = _decimalFormatter.format(plan.totalAmount);
     countController.text = plan.totalCount.toString();
     totalCountValue.value = plan.totalCount;
+    paidCountController.text = summary.paidCount.toString();
+    paidCountValue.value = summary.paidCount;
     intervalType.value = plan.intervalType;
+    final nextOpen = summary.nextOpenInstallment;
+    if (nextOpen != null) {
+      final initialDue = JalaliDateUtils.jalaliFromEpoch(nextOpen.dueDate);
+      firstDueJalali.value = initialDue;
+      _initialEditDueJalali = initialDue;
+      hasEditDueDateChanged.value = false;
+    } else {
+      _initialEditDueJalali = null;
+      hasEditDueDateChanged.value = false;
+    }
 
     referenceCodeController.text = plan.referenceCode ?? '';
     if (plan.penaltyRate != null) {
@@ -320,6 +340,10 @@ class AddInstallmentPlanController extends GetxController {
 
   void setFirstDueJalali(Jalali jalali) {
     firstDueJalali.value = jalali;
+    if (isEditMode && _initialEditDueJalali != null) {
+      hasEditDueDateChanged.value =
+          JalaliDateUtils.compareJalaliDay(jalali, _initialEditDueJalali!) != 0;
+    }
     recalculatePreview();
   }
 
@@ -580,6 +604,10 @@ class AddInstallmentPlanController extends GetxController {
             penaltyRate: penaltyRate,
             reminderDays: selectedReminderDays.toList(),
             note: noteController.text.trim(),
+            rescheduleFirstOpenDueDateEpoch:
+                (hasEditDueDateChanged.value && _initialEditDueJalali != null)
+                    ? JalaliDateUtils.epochFromJalali(firstDueJalali.value)
+                    : null,
           ),
         );
         switch (res) {
@@ -590,6 +618,9 @@ class AddInstallmentPlanController extends GetxController {
                   .requestPermissionsIfNeeded();
             }
             await _syncRemindersUseCase();
+            if (hasEditDueDateChanged.value) {
+              await _syncChequeRemindersUseCase?.call();
+            }
             return Success(editing.id!);
           case Err(:final failure):
             return Err(failure);

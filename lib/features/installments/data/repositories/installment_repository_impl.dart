@@ -233,9 +233,65 @@ class InstallmentRepositoryImpl implements InstallmentRepository {
       final guaranteeModels = params.guarantees
           .map((g) => g.toModel(planId: params.planId))
           .toList();
+
+      final updatedDueDates = <int, int>{};
+      if (params.rescheduleFirstOpenDueDateEpoch != null) {
+        final existingRows =
+            await _localDataSource.getInstallmentsByPlan(params.planId);
+        final openRows = existingRows
+            .where(
+              (r) => r.id != null && (r.paidAmount + r.waivedAmount) < r.amount,
+            )
+            .toList()
+          ..sort((a, b) => a.installmentNumber.compareTo(b.installmentNumber));
+
+        if (openRows.isNotEmpty) {
+          final originalAnchor = JalaliDateUtils.jalaliFromEpoch(
+            openRows.first.dueDate,
+          );
+          final newAnchor = JalaliDateUtils.jalaliFromEpoch(
+            params.rescheduleFirstOpenDueDateEpoch!,
+          );
+          if (JalaliDateUtils.compareJalaliDay(originalAnchor, newAnchor) !=
+              0) {
+            final interval = InstallmentIntervalType.fromCode(
+              existing.intervalType,
+            );
+            final dayDelta = JalaliDateUtils.daysBetweenJalali(
+              originalAnchor,
+              newAnchor,
+            );
+            for (var i = 0; i < openRows.length; i++) {
+              final row = openRows[i];
+              final nextDue = switch (interval) {
+                InstallmentIntervalType.monthly =>
+                  JalaliDateUtils.addMonthsWithClamping(
+                    newAnchor,
+                    i,
+                    preferredDay: newAnchor.day,
+                  ),
+                InstallmentIntervalType.bimonthly =>
+                  JalaliDateUtils.addMonthsWithClamping(
+                    newAnchor,
+                    i * 2,
+                    preferredDay: newAnchor.day,
+                  ),
+                InstallmentIntervalType.custom => JalaliDateUtils.addDays(
+                    JalaliDateUtils.jalaliFromEpoch(row.dueDate),
+                    dayDelta,
+                  ),
+              };
+              updatedDueDates[row.id!] =
+                  JalaliDateUtils.epochFromJalali(nextDue);
+            }
+          }
+        }
+      }
+
       await _localDataSource.updatePlanMetadataAtomic(
         updatedModel,
         guaranteeModels,
+        updatedDueDatesByInstallmentId: updatedDueDates,
       );
       return const Success(null);
     } catch (e) {

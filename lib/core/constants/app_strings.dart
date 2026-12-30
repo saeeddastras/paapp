@@ -423,6 +423,21 @@ abstract final class AppStrings {
       'در حال حاضر چک در جریانی ثبت نشده است.';
   static const String noUpcomingBills =
       'در حال حاضر هزینه ثابت یا قبض پیش‌رویی ندارید.';
+  static const String upcomingPaymentsTitle = 'نزدیک‌ترین پرداختی‌ها';
+  static const String dashboardSummaryReportsTitle = 'خلاصه و گزارش‌ها';
+  static const String paymentFilterAll = 'همه';
+  static const String paymentFilterInstallments = 'اقساط';
+  static const String paymentFilterCheques = 'چک';
+  static const String paymentFilterDebts = 'قرض';
+  static const String paymentFilterBills = 'قبوض';
+  static const String noUpcomingPayments =
+      'در حال حاضر پرداختی نزدیکی ثبت نشده است.';
+  static const String noUpcomingPaymentsInCategory =
+      'در این دسته مورد نزدیکی ثبت نشده است.';
+  static const String remainingDebtsLabel = 'بدهی به اشخاص';
+  static const String receivableFromPersonsLabel = 'طلب از اشخاص';
+  static const String moreDetailsAction = 'جزئیات بیشتر';
+  static const String lessDetailsAction = 'بستن جزئیات';
 
   // Reminders & Alarms Diagnostics
   static const String remindersDiagnosticsTooltip = 'وضعیت آلارم و یادآورها';
@@ -463,9 +478,9 @@ abstract final class AppStrings {
   static const String personIbanLabel = 'شماره شبا';
   static const String personGroupLabel = 'گروه';
   static const String personIncludeInNetWorthLabel =
-      'لحاظ بدهی در شاخص «مبلغ آزاد قابل خرج»';
+      'لحاظ در گزارش تراز خالص مالی';
   static const String personDetailTitle = 'دفتر معین شخص';
-  static const String personProfileExcludedHint = 'خارج از محاسبه پول آزاد';
+  static const String personProfileExcludedHint = 'خارج از گزارش تراز خالص';
   static const String personStatusReceivable = 'طلبکار هستید';
   static const String personStatusDebt = 'بدهکار هستید';
   static const String personStatusSettled = 'حساب تسویه است';
@@ -511,5 +526,60 @@ abstract final class AppStrings {
   static const String personDeleteTitle = 'حذف شخص';
   static const String personDeleteConfirm =
       'تمام دفتر معین و نقاط تسویه این شخص حذف و تراکنش‌های بانکی متصل به ردیف‌های او بازگردانی می‌شوند. مطمئن هستید؟';
+  static const String personSettleDebtAction = 'تسویه بدهی';
+  static const String personSettleReceivableAction = 'تسویه طلب';
+  static const String personSettleItemAction = 'تسویه موردی';
+  static const String personItemSettledBadge = 'تسویه‌شده';
+  static const String personSettleAmountLabel = 'مبلغ تسویه';
+  static const String personSettleFullChip = 'تسویه کامل';
+  static const String personSettleHalfChip = 'نصف مبلغ';
+  static const String personSettleDateLabel = 'تاریخ تسویه';
+  static const String personSettleSourceAccountLabel =
+      'حساب بانکی مبدأ (کسر از موجودی)';
+  static const String personSettleDestAccountLabel =
+      'حساب بانکی مقصد (واریز به موجودی)';
+  static const String personSettleNoAccountOption =
+      'بدون اتصال به حساب (نقدی / تهاتر)';
+  static const String personSettleClosePeriodOption =
+      'بستن دوره جاری پس از تسویه کامل';
+  static const String personSettleSuccess =
+      'تسویه با موفقیت ثبت و در محاسبات اعمال شد';
+  static const String personNetSummaryLabel = 'تراز خالص با اشخاص';
   static const String copiedToClipboard = 'در حافظه کپی شد';
+
+  // Backup & Restore
+  static const String backupTooltip = 'پشتیبان‌گیری و بازیابی';
+  static const String backupSheetTitle = 'پشتیبان‌گیری خودکار و بازیابی';
+  static const String backupSheetDesc =
+      'بکاپ‌ها شامل دیتابیس و تصاویر رسیدها هستند و در پوشه Download/PAAPP_Backups ذخیره می‌شوند تا حتی پس از حذف اپلیکیشن باقی بمانند.';
+  static const String backupAutoTitle = 'پشتیبان‌گیری خودکار شبانه';
+  static const String backupAutoSubtitle =
+      'هر شب ساعت ۲۳:۳۰ به‌صورت خودکار (چه اپ باز باشد و چه بسته)';
+  static const String backupNowAction = 'تهیه بکاپ همین الان';
+  static const String backupRestoreAction = 'بازیابی از فایل بکاپ';
+  static const String backupShareAction = 'اشتراک‌گذاری';
+  static const String backupSavedListTitle = 'نسخه‌های پشتیبان ذخیره‌شده';
+  static const String backupNoSavedFiles =
+      'هنوز فایل پشتیبانی در پوشه Download/PAAPP_Backups ثبت نشده است.';
+  static const String backupLastSuccessLabel = 'آخرین پشتیبان‌گیری';
+  static const String backupNextScheduleLabel = 'اجرای خودکار بعدی';
+  static const String backupLocationLabel = 'مسیر ذخیره';
+  static const String backupExactAlarmWarningTitle =
+      'مجوز آلارم دقیق فعال نیست';
+  static const String backupExactAlarmWarningDesc =
+      'برای اینکه بکاپ دقیقاً ساعت ۲۳:۳۰ اجرا شود، مجوز آلارم دقیق را فعال کنید.';
+  static const String backupBatteryWarningTitle =
+      'محدودیت بهینه‌سازی باتری فعال است';
+  static const String backupBatteryWarningDesc =
+      'در برخی گوشی‌ها برای اجرای منظم بکاپ هنگام بسته بودن اپ، اپ را از بهینه‌سازی باتری خارج کنید.';
+  static const String backupSuccessMessage =
+      'نسخه پشتیبان با موفقیت در Download/PAAPP_Backups ذخیره شد.';
+  static const String backupRestoreConfirmTitle = 'تأیید بازیابی اطلاعات';
+  static const String backupRestoreSuccess =
+      'اطلاعات و رسیدها با موفقیت بازیابی شدند.';
+  static const String backupDeleteConfirmTitle = 'حذف فایل پشتیبان';
+  static const String backupDeleteConfirmMessage =
+      'این فایل پشتیبان از حافظه حذف شود؟';
+  static const String backupNotSupportedHint =
+      'زمان‌بندی خودکار شبانه در اندروید فعال است؛ در این پلتفرم می‌توانید از بکاپ دستی استفاده کنید.';
 }

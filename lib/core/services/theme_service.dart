@@ -6,7 +6,7 @@ import 'package:ui_kit/uikit.dart';
 
 class ThemeService extends GetxService with WidgetsBindingObserver {
   final RxBool isDarkMode = UiKit.instance.isDarkMode.obs;
-  final Rx<ThemeMode> themeMode = ThemeMode.system.obs;
+  final Rx<ThemeMode> themeMode = ThemeMode.light.obs;
 
   @override
   void onInit() {

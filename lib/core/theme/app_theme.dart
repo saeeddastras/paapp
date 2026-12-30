@@ -13,10 +13,7 @@ abstract final class AppTheme {
 
   static Future<void> init({bool? isDarkMode}) async {
     final jsonString = await rootBundle.loadString('assets/theme.json');
-    final platformDark =
-        WidgetsBinding.instance.platformDispatcher.platformBrightness ==
-            Brightness.dark;
-    final dark = isDarkMode ?? platformDark;
+    final dark = isDarkMode ?? false;
 
     UiKit.instance
       ..isDarkMode = dark
@@ -34,9 +31,26 @@ abstract final class AppTheme {
     final radius = BorderRadius.circular(UiConstantsOfTextField.borderRadius);
     return base.copyWith(
       primaryColor: BgColor.primary,
+      scaffoldBackgroundColor: BgColor.first,
+      appBarTheme: base.appBarTheme.copyWith(
+        backgroundColor: BgColor.bar,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        iconTheme: IconThemeData(color: IconColor.first),
+      ),
+      dividerTheme: DividerThemeData(
+        color: BorderColor.divider,
+        thickness: 1,
+        space: 1,
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: BgColor.primary,
+        linearTrackColor: BgColor.third,
+      ),
       textSelectionTheme: TextSelectionThemeData(
         cursorColor: ContentColor.primary,
-        selectionColor: BgColor.primary.withValues(alpha: 0.25),
+        selectionColor: BgColor.primary.withValues(alpha: 0.22),
         selectionHandleColor: ContentColor.primary,
       ),
       inputDecorationTheme: InputDecorationTheme(

@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:paapp/core/constants/app_strings.dart';
 import 'package:paapp/core/routes/app_routes.dart';
+import 'package:paapp/core/services/backup_service.dart';
 import 'package:paapp/core/utils/jalali_date_utils.dart';
 import 'package:paapp/core/widgets/themed_screen_widget.dart';
 import 'package:paapp/features/cheques/domain/entities/cheque_enums.dart';
 import 'package:paapp/features/dashboard/presentation/controllers/dashboard_controller.dart';
+import 'package:paapp/features/dashboard/presentation/widgets/backup_settings_sheet_widget.dart';
 import 'package:paapp/features/dashboard/presentation/widgets/dashboard_sections_widget.dart';
 import 'package:paapp/features/dashboard/presentation/widgets/reminder_diagnostics_sheet_widget.dart';
 import 'package:paapp/features/installments/domain/entities/installment_enums.dart';
@@ -65,6 +67,11 @@ class DashboardScreen extends GetView<DashboardController> {
     } else {
       Get.toNamed(AppRoutes.persons);
     }
+  }
+
+  Future<void> _openPersonDetail(int personId) async {
+    await Get.toNamed(AppRoutes.personDetail, arguments: personId);
+    await controller.loadSummary();
   }
 
   Future<void> _openAddInstallment() async {
@@ -127,6 +134,20 @@ class DashboardScreen extends GetView<DashboardController> {
             ],
           ),
           actions: [
+            IconButton(
+              onPressed: () => showBackupSettingsSheet(
+                context: context,
+                backupService: Get.isRegistered<BackupService>()
+                    ? Get.find<BackupService>()
+                    : null,
+                onAfterRestore: controller.loadSummary,
+              ),
+              tooltip: AppStrings.backupTooltip,
+              icon: Icon(
+                Icons.cloud_upload_outlined,
+                color: IconColor.first,
+              ),
+            ),
             if (controller.notificationService == null)
               IconButton(
                 onPressed: () => showReminderDiagnosticsSheet(
@@ -209,14 +230,15 @@ class DashboardScreen extends GetView<DashboardController> {
             hasScroll: true,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsetsDirectional.only(top: 12, bottom: 24),
+              padding: const EdgeInsetsDirectional.only(top: 12, bottom: 28),
               children: [
                 Obx(() {
                   if (controller.isLoading.value &&
                       controller.summary.value.totalBalance == 0 &&
                       controller.summary.value.upcomingInstallments.isEmpty &&
                       controller.summary.value.upcomingBills.isEmpty &&
-                      controller.summary.value.upcomingCheques.isEmpty) {
+                      controller.summary.value.upcomingCheques.isEmpty &&
+                      controller.summary.value.upcomingPersonDebts.isEmpty) {
                     return Padding(
                       padding: const EdgeInsetsDirectional.all(24),
                       child: Center(child: UiLoading.medium()),
@@ -235,37 +257,35 @@ class DashboardScreen extends GetView<DashboardController> {
                   }
 
                   final data = controller.summary.value;
-                  final privacy = controller.isPrivacyMode;
+                  // Subscribe this Obx to privacy mode so all formatted amounts
+                  // mask/unmask immediately when toggled from the AppBar.
+                  final _ = controller.isPrivacyMode;
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      // 1. Balance & Monthly Safe-to-Spend Summary
                       HeroSafeToSpendCardWidget(
                         summary: data,
                         formatAmount: (v) => controller.formatAmount(v),
-                        isPrivacyMode: privacy,
-                        onTogglePrivacy: controller.togglePrivacyMode,
+                        onTapAccounts: _openAccounts,
+                        onTapObligations: () => _openInstallments(
+                          subTabIndex: 0,
+                          filter: InstallmentPlanFilter.all,
+                        ),
                       ),
-                      if (data.chequeCoverageWarnings.isNotEmpty) ...[
+                      if (data.chequeCoverageWarnings.isNotEmpty ||
+                          data.totalOverdueCount > 0) ...[
                         const UiSpace.vertical(space: Space.s12),
-                        ChequeCoverageAlertBannerWidget(
-                          warnings: data.chequeCoverageWarnings,
+                        DashboardAlertsStripWidget(
+                          chequeWarnings: data.chequeCoverageWarnings,
+                          overdueCount: data.totalOverdueCount,
+                          overdueAmount: data.totalOverdueAmount,
                           formatAmount: (v) => controller.formatAmount(v),
-                          onTap: () => _openInstallments(
+                          onTapChequeWarning: () => _openInstallments(
                             subTabIndex: 2,
                             chequeFilter: ChequeFilter.pending,
                           ),
-                        ),
-                      ],
-                      if (data.totalOverdueCount > 0) ...[
-                        const UiSpace.vertical(space: Space.s12),
-                        OverdueAlertBannerWidget(
-                          overdueInstallmentsCount: data.overdueCount,
-                          overdueBillsCount: data.overdueBillsCount,
-                          overdueChequesCount: data.overdueChequesCount,
-                          formattedAmount: controller.formatAmount(
-                            data.totalOverdueAmount,
-                          ),
-                          onTap: () {
+                          onTapOverdue: () {
                             if (data.overdueCount == 0 &&
                                 data.overdueBillsCount == 0 &&
                                 data.overdueChequesCount > 0) {
@@ -288,7 +308,8 @@ class DashboardScreen extends GetView<DashboardController> {
                           },
                         ),
                       ],
-                      const UiSpace.vertical(space: Space.s16),
+                      // 2. Quick Actions
+                      const UiSpace.vertical(space: Space.s20),
                       UiText.t4(
                         text: AppStrings.quickActionsTitle,
                         color: ContentColor.second,
@@ -303,17 +324,31 @@ class DashboardScreen extends GetView<DashboardController> {
                         onOpenAccounts: _openAccounts,
                         onOpenPersons: _openPersons,
                       ),
-                      const UiSpace.vertical(space: Space.s12),
-                      OverviewMetricsGridWidget(
+                      // 3. Nearest Upcoming Payments (Installments, Cheques, Debts, Bills)
+                      const UiSpace.vertical(space: Space.s20),
+                      UnifiedUpcomingPaymentsSectionWidget(
+                        summary: data,
+                        formatAmount: (v) => controller.formatAmount(v),
+                        onTapPlan: _openPlanDetail,
+                        onTapCheques: () => _openInstallments(
+                          subTabIndex: 2,
+                          chequeFilter: ChequeFilter.pending,
+                        ),
+                        onTapPerson: _openPersonDetail,
+                        onTapPersonsList: _openPersons,
+                        onTapBill: _openBillDetail,
+                        onSeeAllInstallments: () => _openInstallments(
+                          subTabIndex: 0,
+                          filter: InstallmentPlanFilter.all,
+                        ),
+                        onSeeAllBills: () => _openInstallments(subTabIndex: 1),
+                      ),
+                      // 4. Compact Reports & Balance Summary (expandable)
+                      const UiSpace.vertical(space: Space.s20),
+                      CompactReportsSummaryCardWidget(
                         summary: data,
                         formatAmount: (v) => controller.formatAmount(v),
                         onTapAccounts: _openAccounts,
-                        onTapPersons: _openPersons,
-                      ),
-                      const UiSpace.vertical(space: Space.s16),
-                      DashboardReportsSectionWidget(
-                        summary: data,
-                        formatAmount: (v) => controller.formatAmount(v),
                         onTapInstallments: () => _openInstallments(
                           subTabIndex: 0,
                           filter: InstallmentPlanFilter.all,
@@ -322,53 +357,8 @@ class DashboardScreen extends GetView<DashboardController> {
                           subTabIndex: 2,
                           chequeFilter: ChequeFilter.pending,
                         ),
+                        onTapPersons: _openPersons,
                       ),
-                      if (data.overdueInstallments.isNotEmpty) ...[
-                        const UiSpace.vertical(space: Space.s16),
-                        OverdueInstallmentsSectionWidget(
-                          items: data.overdueInstallments,
-                          totalOverdueCount: data.overdueCount,
-                          totalOverdueAmount: data.overdueAmount,
-                          formatAmount: (v) => controller.formatAmount(v),
-                          onSeeAll: () => _openInstallments(
-                            subTabIndex: 0,
-                            filter: InstallmentPlanFilter.overdue,
-                          ),
-                          onTapPlan: _openPlanDetail,
-                        ),
-                      ],
-                      const UiSpace.vertical(space: Space.s16),
-                      NearestInstallmentsSectionWidget(
-                        items: data.upcomingInstallments,
-                        formatAmount: (v) => controller.formatAmount(v),
-                        onSeeAll: () => _openInstallments(
-                          subTabIndex: 0,
-                          filter: InstallmentPlanFilter.all,
-                        ),
-                        onTapPlan: _openPlanDetail,
-                      ),
-                      const UiSpace.vertical(space: Space.s16),
-                      NearestChequesSectionWidget(
-                        items: data.upcomingCheques,
-                        formatAmount: (v) => controller.formatAmount(v),
-                        onSeeAll: () => _openInstallments(
-                          subTabIndex: 2,
-                          chequeFilter: ChequeFilter.pending,
-                        ),
-                        onTapCheque: (_) => _openInstallments(
-                          subTabIndex: 2,
-                          chequeFilter: ChequeFilter.pending,
-                        ),
-                      ),
-                      if (data.upcomingBills.isNotEmpty) ...[
-                        const UiSpace.vertical(space: Space.s16),
-                        UpcomingBillsSectionWidget(
-                          items: data.upcomingBills,
-                          formatAmount: (v) => controller.formatAmount(v),
-                          onSeeAll: () => _openInstallments(subTabIndex: 1),
-                          onTapBill: _openBillDetail,
-                        ),
-                      ],
                     ],
                   );
                 }),

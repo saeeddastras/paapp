@@ -1,4 +1,5 @@
 import 'package:paapp/core/utils/currency_formatter.dart';
+import 'package:paapp/core/utils/jalali_date_utils.dart';
 import 'package:paapp/features/installments/domain/entities/installment_enums.dart';
 import 'package:paapp/features/installments/domain/entities/plan_guarantee_entity.dart';
 import 'package:paapp/features/installments/domain/repositories/installment_repository.dart';
@@ -213,6 +214,12 @@ abstract final class InstallmentPlanSanitizer {
       penaltyRate: sub.supportsPenalty ? params.penaltyRate : null,
       reminderDays: params.reminderDays,
       note: params.note?.trim().isEmpty ?? true ? null : params.note?.trim(),
+      rescheduleFirstOpenDueDateEpoch:
+          params.rescheduleFirstOpenDueDateEpoch != null
+              ? JalaliDateUtils.normalizeEpochToNoon(
+                  params.rescheduleFirstOpenDueDateEpoch!,
+                )
+              : null,
     );
   }
 }

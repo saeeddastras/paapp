@@ -17,6 +17,12 @@ subprojects {
 }
 subprojects {
     project.evaluationDependsOn(":app")
+    // Workaround for AGP Lint calling JDK 21 List.removeLast() under JDK 17 on plugin modules.
+    tasks.configureEach {
+        if (name.startsWith("lintVital")) {
+            enabled = false
+        }
+    }
 }
 
 tasks.register<Delete>("clean") {

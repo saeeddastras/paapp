@@ -76,6 +76,7 @@ class ReminderSchedulerImpl implements ReminderScheduler {
     await _notificationService.syncScopedRollingWindowReminders(
       ownsId: (id) => id >= 0 && id < 1000000000,
       reminders: payloads,
+      scope: 'installments',
     );
   }
 }

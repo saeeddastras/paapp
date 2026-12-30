@@ -211,6 +211,24 @@ class _ReminderDiagnosticsContentState
                       ? null
                       : _requestExactAlarmPermission,
                 ),
+                if (widget.notificationService != null &&
+                    !(widget.notificationService!.fullScreenIntentGranted
+                        .value)) ...[
+                  const UiSpace.vertical(space: Space.s10),
+                  Divider(height: 1, color: BorderColor.first),
+                  const UiSpace.vertical(space: Space.s10),
+                  _PermissionStatusRow(
+                    label: 'نمایش تمام‌صفحه روی قفل صفحه',
+                    granted: false,
+                    grantedText: AppStrings.reminderStatusGranted,
+                    deniedText: 'نیاز به مجوز',
+                    actionLabel: AppStrings.reminderOpenSettingsAction,
+                    onAction: _isBusy
+                        ? null
+                        : () => widget.notificationService
+                            ?.openFullScreenIntentSettings(),
+                  ),
+                ],
               ],
             ),
           ),

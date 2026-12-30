@@ -19,38 +19,67 @@ class InitialBinding extends Bindings {
   void dependencies() {
     Get.put(PrivacyService(), permanent: true);
     Get.put(ImageStorageService(), permanent: true);
-    Get.put(BackupService(), permanent: true);
-    final notificationService = Get.put(NotificationService(), permanent: true);
-    unawaited(notificationService.init());
+    final backupService = Get.put(BackupService(), permanent: true);
+    unawaited(backupService.init());
     final alarmService = Get.put(AlarmService(), permanent: true);
     unawaited(alarmService.init());
+    final notificationService = Get.put(
+      NotificationService(nativeAlarmService: alarmService),
+      permanent: true,
+    );
+    unawaited(notificationService.init());
 
-    if (Get.isRegistered<AppDatabase>()) {
+    registerDatabaseDependencies();
+  }
+
+  /// Registers or refreshes permanent services that hold references to
+  /// [AppDatabase] (used on startup and right after restoring a backup).
+  static void registerDatabaseDependencies() {
+    if (!Get.isRegistered<AppDatabase>()) return;
+    final db = Get.find<AppDatabase>();
+
+    if (!Get.isRegistered<SmsInboxDataSource>()) {
       Get.put<SmsInboxDataSource>(
         const MethodChannelSmsInboxDataSource(),
         permanent: true,
       );
-      Get.put<SmsSyncLocalDataSource>(
-        SmsSyncLocalDataSource(Get.find<AppDatabase>().smsSyncDao),
-        permanent: true,
-      );
-      Get.put<SmsSyncRepository>(
-        SmsSyncRepositoryImpl(
-          smsInboxDataSource: Get.find<SmsInboxDataSource>(),
-          localDataSource: Get.find<SmsSyncLocalDataSource>(),
-        ),
-        permanent: true,
-      );
-      Get.put<SyncBankBalancesFromSmsUseCase>(
-        SyncBankBalancesFromSmsUseCase(Get.find<SmsSyncRepository>()),
-        permanent: true,
-      );
-      Get.put<SmsBalanceSyncService>(
-        SmsBalanceSyncService(
-          syncUseCase: Get.find<SyncBankBalancesFromSmsUseCase>(),
-        ),
-        permanent: true,
-      );
     }
+
+    if (Get.isRegistered<SmsSyncLocalDataSource>()) {
+      Get.delete<SmsSyncLocalDataSource>(force: true);
+    }
+    Get.put<SmsSyncLocalDataSource>(
+      SmsSyncLocalDataSource(db.smsSyncDao),
+      permanent: true,
+    );
+
+    if (Get.isRegistered<SmsSyncRepository>()) {
+      Get.delete<SmsSyncRepository>(force: true);
+    }
+    Get.put<SmsSyncRepository>(
+      SmsSyncRepositoryImpl(
+        smsInboxDataSource: Get.find<SmsInboxDataSource>(),
+        localDataSource: Get.find<SmsSyncLocalDataSource>(),
+      ),
+      permanent: true,
+    );
+
+    if (Get.isRegistered<SyncBankBalancesFromSmsUseCase>()) {
+      Get.delete<SyncBankBalancesFromSmsUseCase>(force: true);
+    }
+    Get.put<SyncBankBalancesFromSmsUseCase>(
+      SyncBankBalancesFromSmsUseCase(Get.find<SmsSyncRepository>()),
+      permanent: true,
+    );
+
+    if (Get.isRegistered<SmsBalanceSyncService>()) {
+      Get.delete<SmsBalanceSyncService>(force: true);
+    }
+    Get.put<SmsBalanceSyncService>(
+      SmsBalanceSyncService(
+        syncUseCase: Get.find<SyncBankBalancesFromSmsUseCase>(),
+      ),
+      permanent: true,
+    );
   }
 }

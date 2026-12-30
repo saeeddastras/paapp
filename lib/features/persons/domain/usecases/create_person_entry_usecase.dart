@@ -68,6 +68,7 @@ class CreatePersonEntryUseCase {
         trackingCode: _trimOrNull(params.trackingCode),
         receiptPath: _trimOrNull(params.receiptPath),
         accountId: params.accountId,
+        targetEntryId: params.targetEntryId,
         items: normalizedItems,
       ),
     );

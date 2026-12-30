@@ -131,7 +131,11 @@ class _AddEditPersonSheetContentState
             children: PersonGroupTag.values.map((tag) {
               final selected = _groupTag == tag;
               return ChoiceChip(
+                showCheckmark: false,
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
                 label: UiText.caption(
                   text: tag.label,
                   color: selected
@@ -142,7 +146,7 @@ class _AddEditPersonSheetContentState
                 selectedColor: BgColor.primary,
                 backgroundColor: BgColor.second,
                 side: BorderSide(
-                  color: selected ? BorderColor.primary : BorderColor.first,
+                  color: selected ? BorderColor.primary : BorderColor.divider,
                 ),
                 onSelected: (_) => setState(() => _groupTag = tag),
               );

@@ -145,6 +145,43 @@ class UpcomingChequePreviewEntity extends Equatable {
       ];
 }
 
+class UpcomingPersonDebtPreviewEntity extends Equatable {
+  final int entryId;
+  final int personId;
+  final String personName;
+  final String title;
+  final int remainingAmount;
+  final int dueDateEpoch;
+  final bool isOverdue;
+  final bool isDueToday;
+  final int daysOffsetFromToday;
+
+  const UpcomingPersonDebtPreviewEntity({
+    required this.entryId,
+    required this.personId,
+    required this.personName,
+    required this.title,
+    required this.remainingAmount,
+    required this.dueDateEpoch,
+    required this.isOverdue,
+    required this.isDueToday,
+    required this.daysOffsetFromToday,
+  });
+
+  @override
+  List<Object?> get props => [
+        entryId,
+        personId,
+        personName,
+        title,
+        remainingAmount,
+        dueDateEpoch,
+        isOverdue,
+        isDueToday,
+        daysOffsetFromToday,
+      ];
+}
+
 class CategoryDebtSummaryEntity extends Equatable {
   final InstallmentCategory category;
   final int remainingAmount;
@@ -194,6 +231,7 @@ class DashboardSummaryEntity extends Equatable {
   final List<UpcomingInstallmentPreviewEntity> upcomingInstallments;
   final List<UpcomingBillPreviewEntity> upcomingBills;
   final List<UpcomingChequePreviewEntity> upcomingCheques;
+  final List<UpcomingPersonDebtPreviewEntity> upcomingPersonDebts;
   final List<ChequeCoverageEntity> chequeCoverageWarnings;
 
   const DashboardSummaryEntity({
@@ -230,6 +268,7 @@ class DashboardSummaryEntity extends Equatable {
     this.upcomingInstallments = const [],
     this.upcomingBills = const [],
     this.upcomingCheques = const [],
+    this.upcomingPersonDebts = const [],
     this.chequeCoverageWarnings = const [],
   });
 
@@ -267,6 +306,7 @@ class DashboardSummaryEntity extends Equatable {
         upcomingInstallments = const [],
         upcomingBills = const [],
         upcomingCheques = const [],
+        upcomingPersonDebts = const [],
         chequeCoverageWarnings = const [];
 
   int get totalOverdueCount =>
@@ -327,6 +367,7 @@ class DashboardSummaryEntity extends Equatable {
         upcomingInstallments,
         upcomingBills,
         upcomingCheques,
+        upcomingPersonDebts,
         chequeCoverageWarnings,
       ];
 }

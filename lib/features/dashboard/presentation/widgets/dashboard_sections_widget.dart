@@ -5,41 +5,42 @@ import 'package:paapp/core/utils/jalali_date_utils.dart';
 import 'package:paapp/features/cheques/domain/entities/cheque_coverage_entity.dart';
 import 'package:paapp/features/dashboard/domain/entities/dashboard_summary_entity.dart';
 import 'package:paapp/features/installments/domain/entities/installment_enums.dart';
-import 'package:paapp/features/recurring_bills/domain/entities/recurring_bill_enums.dart';
 import 'package:ui_kit/theme/ui_color.dart';
 import 'package:ui_kit/widgets/ui_card.dart';
 import 'package:ui_kit/widgets/ui_space.dart';
 import 'package:ui_kit/widgets/ui_text.dart';
 
+String _formatRelativeDue(int daysOffset, {bool isBounced = false}) {
+  if (isBounced) return 'برگشتی';
+  if (daysOffset < 0) {
+    return '${CurrencyFormatter.toPersianDigits('${daysOffset.abs()}')} روز تأخیر';
+  }
+  if (daysOffset == 0) return 'امروز';
+  if (daysOffset == 1) return 'فردا';
+  return '${CurrencyFormatter.toPersianDigits('$daysOffset')} روز مانده';
+}
+
 class HeroSafeToSpendCardWidget extends StatelessWidget {
   final DashboardSummaryEntity summary;
   final String Function(int amount) formatAmount;
-  final bool isPrivacyMode;
-  final VoidCallback onTogglePrivacy;
+  final VoidCallback? onTapAccounts;
+  final VoidCallback? onTapObligations;
 
   const HeroSafeToSpendCardWidget({
     super.key,
     required this.summary,
     required this.formatAmount,
-    required this.isPrivacyMode,
-    required this.onTogglePrivacy,
+    this.onTapAccounts,
+    this.onTapObligations,
   });
 
   @override
   Widget build(BuildContext context) {
     final isHealthy = summary.safeToSpend >= 0;
-    final hasExtraBreakdown = summary.monthlyBillsCommitment > 0 ||
-        summary.monthlyChequesCommitment > 0 ||
-        summary.monthlyPersonsDebtCommitment > 0;
-    final breakdownParts = <String>[
-      'اقساط: ${formatAmount(summary.monthlyInstallmentsCommitment)}',
-      if (summary.monthlyBillsCommitment > 0)
-        'ثابت و قبوض: ${formatAmount(summary.monthlyBillsCommitment)}',
-      if (summary.monthlyChequesCommitment > 0)
-        'چک‌ها: ${formatAmount(summary.monthlyChequesCommitment)}',
-      if (summary.monthlyPersonsDebtCommitment > 0)
-        'اشخاص: ${formatAmount(summary.monthlyPersonsDebtCommitment)}',
-    ];
+    final scheduled = summary.monthlyTotalScheduled;
+    final progress = summary.monthlyProgressRatio;
+    final progressPercent =
+        CurrencyFormatter.toPersianDigits('${(progress * 100).round()}%');
 
     return Container(
       decoration: BoxDecoration(
@@ -51,7 +52,7 @@ class HeroSafeToSpendCardWidget extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: BgColor.primary.withValues(alpha: 0.25),
+            color: BgColor.primary.withValues(alpha: 0.14),
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
@@ -60,15 +61,15 @@ class HeroSafeToSpendCardWidget extends StatelessWidget {
       child: Stack(
         children: [
           PositionedDirectional(
-            top: -28,
-            end: -24,
+            top: -32,
+            end: -28,
             child: IgnorePointer(
               child: Container(
-                width: 112,
-                height: 112,
+                width: 118,
+                height: 118,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: Colors.white.withValues(alpha: 0.14),
+                  color: ContentColor.onPrimary.withValues(alpha: 0.08),
                 ),
               ),
             ),
@@ -80,13 +81,24 @@ class HeroSafeToSpendCardWidget extends StatelessWidget {
               children: [
                 Row(
                   children: [
+                    Expanded(
+                      child: UiText.caption(
+                        text: AppStrings.safeToSpend,
+                        color: ContentColor.onPrimary.withValues(alpha: 0.88),
+                        maxLines: 1,
+                        textOverflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const UiSpace.horizontal(space: Space.s8),
                     Container(
                       padding: const EdgeInsetsDirectional.symmetric(
-                        horizontal: 10,
+                        horizontal: 9,
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.24),
+                        color: isHealthy
+                            ? ContentColor.onPrimary.withValues(alpha: 0.16)
+                            : BgColor.dangerLight,
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Row(
@@ -94,15 +106,15 @@ class HeroSafeToSpendCardWidget extends StatelessWidget {
                         children: [
                           Icon(
                             isHealthy
-                                ? Icons.verified_outlined
+                                ? Icons.check_circle_outline_rounded
                                 : Icons.warning_amber_rounded,
-                            size: 14,
+                            size: 13,
                             color: isHealthy
                                 ? IconColor.onPrimary
                                 : IconColor.danger,
                           ),
                           const UiSpace.horizontal(space: Space.s4),
-                          UiText.caption(
+                          UiText.tiny(
                             text: isHealthy
                                 ? AppStrings.healthyBalanceStatus
                                 : AppStrings.deficitBalanceStatus,
@@ -114,29 +126,9 @@ class HeroSafeToSpendCardWidget extends StatelessWidget {
                         ],
                       ),
                     ),
-                    const Spacer(),
-                    InkWell(
-                      onTap: onTogglePrivacy,
-                      borderRadius: BorderRadius.circular(20),
-                      child: Padding(
-                        padding: const EdgeInsetsDirectional.all(4),
-                        child: Icon(
-                          isPrivacyMode
-                              ? Icons.visibility_off_outlined
-                              : Icons.visibility_outlined,
-                          size: 20,
-                          color: IconColor.onPrimary,
-                        ),
-                      ),
-                    ),
                   ],
                 ),
-                const UiSpace.vertical(space: Space.s12),
-                UiText.caption(
-                  text: AppStrings.safeToSpend,
-                  color: ContentColor.onPrimary.withValues(alpha: 0.85),
-                ),
-                const UiSpace.vertical(space: Space.s4),
+                const UiSpace.vertical(space: Space.s8),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: AlignmentDirectional.centerStart,
@@ -146,14 +138,14 @@ class HeroSafeToSpendCardWidget extends StatelessWidget {
                     maxLines: 1,
                   ),
                 ),
-                const UiSpace.vertical(space: Space.s16),
+                const UiSpace.vertical(space: Space.s12),
                 Container(
                   padding: const EdgeInsetsDirectional.symmetric(
                     horizontal: 12,
                     vertical: 10,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.2),
+                    color: ContentColor.onPrimary.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Column(
@@ -162,36 +154,64 @@ class HeroSafeToSpendCardWidget extends StatelessWidget {
                       Row(
                         children: [
                           Expanded(
-                            child: _HeroBreakdownCell(
+                            child: _HeroMetricCell(
                               label: AppStrings.totalBalance,
                               value: formatAmount(summary.totalBalance),
+                              onTap: onTapAccounts,
                             ),
                           ),
                           Container(
                             width: 1,
                             height: 30,
-                            color: ContentColor.onPrimary.withValues(alpha: 0.2),
+                            color:
+                                ContentColor.onPrimary.withValues(alpha: 0.2),
                             margin: const EdgeInsetsDirectional.symmetric(
                               horizontal: 10,
                             ),
                           ),
                           Expanded(
-                            child: _HeroBreakdownCell(
-                              label: hasExtraBreakdown
-                                  ? AppStrings.monthlyTotalCommitments
-                                  : AppStrings.monthlyInstallmentsCommitment,
+                            child: _HeroMetricCell(
+                              label: AppStrings.monthlyTotalCommitments,
                               value: formatAmount(summary.monthlyObligations),
+                              onTap: onTapObligations,
                             ),
                           ),
                         ],
                       ),
-                      if (hasExtraBreakdown) ...[
+                      if (scheduled > 0) ...[
+                        const UiSpace.vertical(space: Space.s10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: UiText.tiny(
+                                text:
+                                    'پرداخت‌شده این ماه: ${formatAmount(summary.monthlyPaidAmount)}',
+                                color: ContentColor.onPrimary
+                                    .withValues(alpha: 0.85),
+                                maxLines: 1,
+                                textOverflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const UiSpace.horizontal(space: Space.s6),
+                            UiText.tiny(
+                              text: progressPercent,
+                              color: ContentColor.onPrimary,
+                              maxLines: 1,
+                            ),
+                          ],
+                        ),
                         const UiSpace.vertical(space: Space.s6),
-                        UiText.tiny(
-                          text: breakdownParts.join(' • '),
-                          color: ContentColor.onPrimary.withValues(alpha: 0.85),
-                          maxLines: 2,
-                          textOverflow: TextOverflow.ellipsis,
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: LinearProgressIndicator(
+                            value: progress,
+                            minHeight: 5,
+                            backgroundColor:
+                                ContentColor.onPrimary.withValues(alpha: 0.18),
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              ContentColor.onPrimary,
+                            ),
+                          ),
                         ),
                       ],
                     ],
@@ -206,220 +226,171 @@ class HeroSafeToSpendCardWidget extends StatelessWidget {
   }
 }
 
-class _HeroBreakdownCell extends StatelessWidget {
+class _HeroMetricCell extends StatelessWidget {
   final String label;
   final String value;
+  final VoidCallback? onTap;
 
-  const _HeroBreakdownCell({required this.label, required this.value});
+  const _HeroMetricCell({
+    required this.label,
+    required this.value,
+    this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    final content = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        UiText.caption(
+        UiText.tiny(
           text: label,
-          color: ContentColor.onPrimary.withValues(alpha: 0.8),
+          color: ContentColor.onPrimary.withValues(alpha: 0.82),
           maxLines: 1,
           textOverflow: TextOverflow.ellipsis,
         ),
         const UiSpace.vertical(space: Space.s2),
-        UiText.t5(
-          text: value,
-          color: ContentColor.onPrimary,
-          maxLines: 1,
-          textOverflow: TextOverflow.ellipsis,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: UiText.t5(
+            text: value,
+            color: ContentColor.onPrimary,
+            maxLines: 1,
+          ),
         ),
+      ],
+    );
+    if (onTap == null) return content;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: content,
+    );
+  }
+}
+
+class DashboardAlertsStripWidget extends StatelessWidget {
+  final List<ChequeCoverageEntity> chequeWarnings;
+  final int overdueCount;
+  final int overdueAmount;
+  final String Function(int amount) formatAmount;
+  final VoidCallback onTapChequeWarning;
+  final VoidCallback onTapOverdue;
+
+  const DashboardAlertsStripWidget({
+    super.key,
+    required this.chequeWarnings,
+    required this.overdueCount,
+    required this.overdueAmount,
+    required this.formatAmount,
+    required this.onTapChequeWarning,
+    required this.onTapOverdue,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (chequeWarnings.isEmpty && overdueCount <= 0) {
+      return const SizedBox.shrink();
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (chequeWarnings.isNotEmpty) ...[
+          _CompactAlertPill(
+            icon: Icons.account_balance_wallet_outlined,
+            title: AppStrings.chequeCoverageAlertTitle,
+            subtitle:
+                '«${chequeWarnings.first.accountName}» • کسری ${formatAmount(chequeWarnings.first.deficitAmount)}',
+            bgColor: chequeWarnings.first.windowDays <= 7
+                ? BgColor.dangerLight
+                : BgColor.warningLight,
+            accentColor: chequeWarnings.first.windowDays <= 7
+                ? ContentColor.danger
+                : ContentColor.warning,
+            onTap: onTapChequeWarning,
+          ),
+        ],
+        if (chequeWarnings.isNotEmpty && overdueCount > 0)
+          const UiSpace.vertical(space: Space.s8),
+        if (overdueCount > 0)
+          _CompactAlertPill(
+            icon: Icons.error_outline_rounded,
+            title:
+                '${CurrencyFormatter.toPersianDigits('$overdueCount')} پرداخت معوق نیازمند پیگیری',
+            subtitle: formatAmount(overdueAmount),
+            bgColor: BgColor.dangerLight,
+            accentColor: ContentColor.danger,
+            onTap: onTapOverdue,
+          ),
       ],
     );
   }
 }
 
-class ChequeCoverageAlertBannerWidget extends StatelessWidget {
-  final List<ChequeCoverageEntity> warnings;
-  final String Function(int amount) formatAmount;
+class _CompactAlertPill extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Color bgColor;
+  final Color accentColor;
   final VoidCallback onTap;
 
-  const ChequeCoverageAlertBannerWidget({
-    super.key,
-    required this.warnings,
-    required this.formatAmount,
+  const _CompactAlertPill({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.bgColor,
+    required this.accentColor,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    if (warnings.isEmpty) return const SizedBox.shrink();
-    final first = warnings.first;
-    final isUrgent = first.windowDays <= 7;
-    return UiCard.medium(
-      color: isUrgent ? BgColor.dangerLight : BgColor.warningLight,
-      onTap: onTap,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: (isUrgent ? BgColor.danger : BgColor.warning)
-                  .withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(
-              Icons.account_balance_wallet_outlined,
-              size: 20,
-              color: isUrgent ? IconColor.danger : IconColor.warning,
-            ),
+    return Material(
+      color: bgColor,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: 12,
+            vertical: 10,
           ),
-          const UiSpace.horizontal(space: Space.s8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                UiText.t4(
-                  text: AppStrings.chequeCoverageAlertTitle,
-                  color: isUrgent ? ContentColor.danger : ContentColor.warning,
-                  maxLines: 1,
-                  textOverflow: TextOverflow.ellipsis,
-                ),
-                const UiSpace.vertical(space: Space.s2),
-                ...warnings.take(2).map(
-                      (w) => Padding(
-                        padding: const EdgeInsetsDirectional.only(top: 2),
-                        child: UiText.caption(
-                          text:
-                              'حساب «${w.accountName}» برای ${CurrencyFormatter.toPersianDigits('${w.chequeCount}')} چک در ${CurrencyFormatter.toPersianDigits('${w.windowDays}')} روز آینده ${formatAmount(w.deficitAmount)} کسری دارد.',
-                          color: ContentColor.first,
-                        ),
-                      ),
-                    ),
-              ],
-            ),
-          ),
-          const UiSpace.horizontal(space: Space.s4),
-          Icon(
-            Icons.chevron_left_rounded,
-            size: 20,
-            color: isUrgent ? IconColor.danger : IconColor.warning,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class OverdueAlertBannerWidget extends StatelessWidget {
-  final int overdueInstallmentsCount;
-  final int overdueBillsCount;
-  final int overdueChequesCount;
-  final String formattedAmount;
-  final VoidCallback onTap;
-
-  const OverdueAlertBannerWidget({
-    super.key,
-    required this.overdueInstallmentsCount,
-    this.overdueBillsCount = 0,
-    this.overdueChequesCount = 0,
-    required this.formattedAmount,
-    required this.onTap,
-  });
-
-  String _subtitleText() {
-    final parts = <String>[];
-    if (overdueInstallmentsCount > 0) {
-      parts.add(
-        '${CurrencyFormatter.toPersianDigits('$overdueInstallmentsCount')} قسط',
-      );
-    }
-    if (overdueBillsCount > 0) {
-      parts.add(
-        '${CurrencyFormatter.toPersianDigits('$overdueBillsCount')} هزینه ثابت',
-      );
-    }
-    if (overdueChequesCount > 0) {
-      parts.add(
-        '${CurrencyFormatter.toPersianDigits('$overdueChequesCount')} چک',
-      );
-    }
-    final joined = parts.isEmpty ? 'معوقه' : '${parts.join(' و ')} معوق';
-    return '$joined • $formattedAmount';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return UiCard.medium(
-      color: BgColor.dangerLight,
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+          child: Row(
             children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: BgColor.danger.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  Icons.notifications_active_outlined,
-                  color: IconColor.danger,
-                  size: 20,
-                ),
-              ),
+              Icon(icon, size: 18, color: accentColor),
               const UiSpace.horizontal(space: Space.s8),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    UiText.t4(
-                      text: AppStrings.overdueAlertTitle,
-                      color: ContentColor.danger,
-                      maxLines: 2,
+                    UiText.t5(
+                      text: title,
+                      color: accentColor,
+                      maxLines: 1,
                       textOverflow: TextOverflow.ellipsis,
                     ),
-                    const UiSpace.vertical(space: Space.s2),
-                    UiText.caption(
-                      text: _subtitleText(),
+                    UiText.tiny(
+                      text: subtitle,
                       color: ContentColor.first,
-                      maxLines: 2,
+                      maxLines: 1,
                       textOverflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
               ),
-              const UiSpace.horizontal(space: Space.s6),
+              const UiSpace.horizontal(space: Space.s4),
               Icon(
                 Icons.chevron_left_rounded,
-                color: IconColor.danger,
-                size: 22,
+                size: 18,
+                color: accentColor,
               ),
             ],
           ),
-          const UiSpace.vertical(space: Space.s8),
-          Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: Container(
-              padding: const EdgeInsetsDirectional.symmetric(
-                horizontal: 10,
-                vertical: 5,
-              ),
-              decoration: BoxDecoration(
-                color: BgColor.danger,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: UiText.caption(
-                text: AppStrings.viewOverdueAction,
-                color: ContentColor.onDanger,
-                maxLines: 1,
-                textOverflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -480,8 +451,8 @@ class QuickActionsRowWidget extends StatelessWidget {
           child: _QuickActionItemWidget(
             icon: Icons.people_outline_rounded,
             label: AppStrings.quickActionPersons,
-            iconColor: IconColor.warning,
-            bgColor: BgColor.warningLight,
+            iconColor: IconColor.info,
+            bgColor: BgColor.infoLight,
             onTap: onOpenPersons,
           ),
         ),
@@ -515,23 +486,23 @@ class _QuickActionItemWidget extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 38,
-            height: 38,
+            width: 36,
+            height: 36,
             decoration: BoxDecoration(
               color: bgColor,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(11),
             ),
             alignment: Alignment.center,
             child: isLoading
                 ? SizedBox(
-                    width: 18,
-                    height: 18,
+                    width: 17,
+                    height: 17,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
                       color: iconColor,
                     ),
                   )
-                : Icon(icon, size: 20, color: iconColor),
+                : Icon(icon, size: 19, color: iconColor),
           ),
           const UiSpace.vertical(space: Space.s6),
           FittedBox(
@@ -548,645 +519,226 @@ class _QuickActionItemWidget extends StatelessWidget {
   }
 }
 
-class OverviewMetricsGridWidget extends StatelessWidget {
-  final DashboardSummaryEntity summary;
-  final String Function(int amount) formatAmount;
-  final VoidCallback onTapAccounts;
-  final VoidCallback onTapPersons;
+enum _PaymentFilter { all, installments, cheques, debts, bills }
 
-  const OverviewMetricsGridWidget({
-    super.key,
-    required this.summary,
-    required this.formatAmount,
-    required this.onTapAccounts,
-    required this.onTapPersons,
-  });
+enum _UnifiedPaymentKind { installment, cheque, debt, bill }
 
-  @override
-  Widget build(BuildContext context) {
-    final activeFa = CurrencyFormatter.toPersianDigits(
-      '${summary.activeAccountsCount}',
-    );
-    final totalFa = CurrencyFormatter.toPersianDigits(
-      '${summary.totalAccountsCount}',
-    );
-
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: UiCard.medium(
-              onTap: onTapAccounts,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.account_balance_outlined,
-                        size: 18,
-                        color: IconColor.primary,
-                      ),
-                      const UiSpace.horizontal(space: Space.s6),
-                      Expanded(
-                        child: UiText.caption(
-                          text: AppStrings.accountsActiveSummary,
-                          color: ContentColor.second,
-                          maxLines: 1,
-                          textOverflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const UiSpace.vertical(space: Space.s8),
-                  UiText.t3(
-                    text: '$activeFa از $totalFa حساب',
-                    color: ContentColor.first,
-                    maxLines: 1,
-                    textOverflow: TextOverflow.ellipsis,
-                  ),
-                  const UiSpace.vertical(space: Space.s4),
-                  UiText.caption(
-                    text: formatAmount(summary.totalBalance),
-                    color: ContentColor.primary,
-                    maxLines: 1,
-                    textOverflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const UiSpace.horizontal(space: Space.s8),
-          Expanded(
-            child: UiCard.medium(
-              onTap: onTapPersons,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.swap_horiz_rounded,
-                        size: 18,
-                        color: IconColor.accent,
-                      ),
-                      const UiSpace.horizontal(space: Space.s6),
-                      Expanded(
-                        child: UiText.caption(
-                          text: AppStrings.navPersons,
-                          color: ContentColor.second,
-                          maxLines: 1,
-                          textOverflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const UiSpace.vertical(space: Space.s8),
-                  UiText.caption(
-                    text:
-                        '${AppStrings.personsReceivableLabel}: ${formatAmount(summary.totalReceivableFromPersons)}',
-                    color: ContentColor.success,
-                    maxLines: 1,
-                    textOverflow: TextOverflow.ellipsis,
-                  ),
-                  const UiSpace.vertical(space: Space.s4),
-                  UiText.caption(
-                    text:
-                        '${AppStrings.personsDebtLabel}: ${formatAmount(summary.totalDebtToPersons)}',
-                    color: summary.totalDebtToPersons > 0
-                        ? ContentColor.danger
-                        : ContentColor.second,
-                    maxLines: 1,
-                    textOverflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class DashboardReportsSectionWidget extends StatelessWidget {
-  final DashboardSummaryEntity summary;
-  final String Function(int amount) formatAmount;
-  final VoidCallback onTapInstallments;
-  final VoidCallback onTapCheques;
-
-  const DashboardReportsSectionWidget({
-    super.key,
-    required this.summary,
-    required this.formatAmount,
-    required this.onTapInstallments,
-    required this.onTapCheques,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final totalScheduled = summary.monthlyTotalScheduled;
-    final progress = summary.monthlyProgressRatio;
-    final progressPct = CurrencyFormatter.toPersianDigits(
-      '${(progress * 100).round()}',
-    );
-    final next7CountFa = CurrencyFormatter.toPersianDigits(
-      '${summary.next7DaysCommitmentsCount}',
-    );
-    final isNext7Tight = summary.next7DaysCommitmentsAmount > summary.totalBalance;
-
-    final activePlansFa = CurrencyFormatter.toPersianDigits(
-      '${summary.activePlansCount}',
-    );
-    final remainingCountFa = CurrencyFormatter.toPersianDigits(
-      '${summary.totalRemainingInstallmentsCount}',
-    );
-    final issuedCountFa = CurrencyFormatter.toPersianDigits(
-      '${summary.pendingIssuedChequesCount}',
-    );
-    final receivedCountFa = CurrencyFormatter.toPersianDigits(
-      '${summary.pendingReceivedChequesCount}',
-    );
-    final bouncedCountFa = CurrencyFormatter.toPersianDigits(
-      '${summary.bouncedChequesCount}',
-    );
-    final isNetPositive = summary.netFinancialPosition >= 0;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        UiText.t3(
-          text: AppStrings.dashboardReportsTitle,
-          color: ContentColor.first,
-        ),
-        const UiSpace.vertical(space: Space.s8),
-        // Card 1: Monthly Progress & 7-Day Cash Pressure
-        UiCard.medium(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.donut_large_rounded,
-                    size: 18,
-                    color: IconColor.primary,
-                  ),
-                  const UiSpace.horizontal(space: Space.s6),
-                  Expanded(
-                    child: UiText.t4(
-                      text: AppStrings.monthlyProgressTitle,
-                      color: ContentColor.first,
-                      maxLines: 1,
-                      textOverflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  const UiSpace.horizontal(space: Space.s6),
-                  Container(
-                    padding: const EdgeInsetsDirectional.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: progress >= 1.0
-                          ? BgColor.successLight
-                          : BgColor.primaryLight,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: UiText.caption(
-                      text: totalScheduled > 0 ? '$progressPct٪' : '۰٪',
-                      color: progress >= 1.0
-                          ? ContentColor.success
-                          : ContentColor.primary,
-                      maxLines: 1,
-                    ),
-                  ),
-                ],
-              ),
-              const UiSpace.vertical(space: Space.s8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: LinearProgressIndicator(
-                  value: progress,
-                  minHeight: 7,
-                  backgroundColor: BgColor.third,
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    progress >= 1.0 ? BgColor.success : BgColor.primary,
-                  ),
-                ),
-              ),
-              const UiSpace.vertical(space: Space.s8),
-              Row(
-                children: [
-                  Expanded(
-                    child: _ReportMetricCell(
-                      label: 'پرداخت‌شده این ماه',
-                      value: formatAmount(summary.monthlyPaidAmount),
-                      valueColor: ContentColor.success,
-                    ),
-                  ),
-                  const UiSpace.horizontal(space: Space.s8),
-                  Expanded(
-                    child: _ReportMetricCell(
-                      label: 'مانده تا پایان ماه',
-                      value: formatAmount(summary.monthlyObligations),
-                      valueColor: summary.monthlyObligations > 0
-                          ? ContentColor.primary
-                          : ContentColor.second,
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                    ),
-                  ),
-                ],
-              ),
-              Padding(
-                padding: const EdgeInsetsDirectional.symmetric(vertical: 10),
-                child: Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: BorderColor.divider,
-                ),
-              ),
-              Row(
-                children: [
-                  Container(
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(
-                      color: isNext7Tight
-                          ? BgColor.dangerLight
-                          : BgColor.warningLight,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Icon(
-                      Icons.date_range_rounded,
-                      size: 16,
-                      color: isNext7Tight
-                          ? IconColor.danger
-                          : IconColor.warning,
-                    ),
-                  ),
-                  const UiSpace.horizontal(space: Space.s8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        UiText.caption(
-                          text: AppStrings.next7DaysTitle,
-                          color: ContentColor.first,
-                          maxLines: 1,
-                          textOverflow: TextOverflow.ellipsis,
-                        ),
-                        UiText.tiny(
-                          text: '$next7CountFa مورد در پیش رو',
-                          color: ContentColor.second,
-                          maxLines: 1,
-                          textOverflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const UiSpace.horizontal(space: Space.s8),
-                  Flexible(
-                    child: UiText.t4(
-                      text: formatAmount(summary.next7DaysCommitmentsAmount),
-                      color: isNext7Tight
-                          ? ContentColor.danger
-                          : ContentColor.first,
-                      maxLines: 1,
-                      textOverflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const UiSpace.vertical(space: Space.s10),
-        // Card 2: Debt & Cheques Portfolio Report
-        UiCard.medium(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.analytics_outlined,
-                    size: 18,
-                    color: IconColor.accent,
-                  ),
-                  const UiSpace.horizontal(space: Space.s6),
-                  Expanded(
-                    child: UiText.t4(
-                      text: AppStrings.debtPortfolioTitle,
-                      color: ContentColor.first,
-                      maxLines: 1,
-                      textOverflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-              const UiSpace.vertical(space: Space.s10),
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: InkWell(
-                        onTap: onTapInstallments,
-                        borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          padding: const EdgeInsetsDirectional.all(10),
-                          decoration: BoxDecoration(
-                            color: BgColor.third,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              UiText.tiny(
-                                text: AppStrings.totalRemainingDebtLabel,
-                                color: ContentColor.second,
-                                maxLines: 2,
-                                textOverflow: TextOverflow.ellipsis,
-                              ),
-                              const UiSpace.vertical(space: Space.s4),
-                              FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: AlignmentDirectional.centerStart,
-                                child: UiText.t4(
-                                  text: formatAmount(
-                                    summary.totalRemainingInstallmentsDebt,
-                                  ),
-                                  color: ContentColor.first,
-                                  maxLines: 1,
-                                ),
-                              ),
-                              const UiSpace.vertical(space: Space.s2),
-                              UiText.tiny(
-                                text: '$activePlansFa طرح • $remainingCountFa قسط',
-                                color: ContentColor.primary,
-                                maxLines: 1,
-                                textOverflow: TextOverflow.ellipsis,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    const UiSpace.horizontal(space: Space.s8),
-                    Expanded(
-                      child: Container(
-                        padding: const EdgeInsetsDirectional.all(10),
-                        decoration: BoxDecoration(
-                          color: isNetPositive
-                              ? BgColor.successLight
-                              : BgColor.dangerLight,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            UiText.tiny(
-                              text: AppStrings.netFinancialPositionLabel,
-                              color: ContentColor.second,
-                              maxLines: 2,
-                              textOverflow: TextOverflow.ellipsis,
-                            ),
-                            const UiSpace.vertical(space: Space.s4),
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: AlignmentDirectional.centerStart,
-                              child: UiText.t4(
-                                text: formatAmount(summary.netFinancialPosition),
-                                color: isNetPositive
-                                    ? ContentColor.success
-                                    : ContentColor.danger,
-                                maxLines: 1,
-                              ),
-                            ),
-                            const UiSpace.vertical(space: Space.s2),
-                            UiText.tiny(
-                              text: isNetPositive ? 'تراز مثبت' : 'تراز منفی',
-                              color: isNetPositive
-                                  ? ContentColor.success
-                                  : ContentColor.danger,
-                              maxLines: 1,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (summary.categoryDebtBreakdown.isNotEmpty) ...[
-                const UiSpace.vertical(space: Space.s10),
-                ...summary.categoryDebtBreakdown.map((item) {
-                  final total = summary.totalRemainingInstallmentsDebt;
-                  final share = total <= 0
-                      ? 0.0
-                      : (item.remainingAmount / total).clamp(0.0, 1.0);
-                  final countFa = CurrencyFormatter.toPersianDigits(
-                    '${item.activePlanCount}',
-                  );
-                  return Padding(
-                    padding: const EdgeInsetsDirectional.only(bottom: 6),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: UiText.caption(
-                                text: '${item.category.label} ($countFa)',
-                                color: ContentColor.second,
-                                maxLines: 1,
-                                textOverflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            const UiSpace.horizontal(space: Space.s6),
-                            Flexible(
-                              child: UiText.caption(
-                                text: formatAmount(item.remainingAmount),
-                                color: ContentColor.first,
-                                maxLines: 1,
-                                textOverflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const UiSpace.vertical(space: Space.s4),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(4),
-                          child: LinearProgressIndicator(
-                            value: share,
-                            minHeight: 5,
-                            backgroundColor: BgColor.third,
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              switch (item.category) {
-                                InstallmentCategory.bankLoan => BgColor.primary,
-                                InstallmentCategory.personalInstallment =>
-                                  BgColor.accent,
-                                InstallmentCategory.storeBnpl => BgColor.warning,
-                              },
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }),
-              ],
-              Padding(
-                padding: const EdgeInsetsDirectional.symmetric(vertical: 8),
-                child: Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: BorderColor.divider,
-                ),
-              ),
-              InkWell(
-                onTap: onTapCheques,
-                borderRadius: BorderRadius.circular(10),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _ReportMetricCell(
-                        label:
-                            '${AppStrings.issuedChequesPendingLabel} ($issuedCountFa)',
-                        value: formatAmount(summary.pendingIssuedChequesAmount),
-                        valueColor: summary.pendingIssuedChequesAmount > 0
-                            ? ContentColor.warning
-                            : ContentColor.second,
-                      ),
-                    ),
-                    const UiSpace.horizontal(space: Space.s8),
-                    Expanded(
-                      child: _ReportMetricCell(
-                        label:
-                            '${AppStrings.receivedChequesPendingLabel} ($receivedCountFa)',
-                        value: formatAmount(summary.pendingReceivedChequesAmount),
-                        valueColor: summary.pendingReceivedChequesAmount > 0
-                            ? ContentColor.success
-                            : ContentColor.second,
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (summary.bouncedChequesCount > 0) ...[
-                const UiSpace.vertical(space: Space.s6),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Container(
-                    padding: const EdgeInsetsDirectional.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: BgColor.dangerLight,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: UiText.tiny(
-                      text: '$bouncedCountFa چک برگشتی نیازمند پیگیری',
-                      color: ContentColor.danger,
-                      maxLines: 1,
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ReportMetricCell extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color valueColor;
-  final CrossAxisAlignment crossAxisAlignment;
-
-  const _ReportMetricCell({
-    required this.label,
-    required this.value,
-    required this.valueColor,
-    this.crossAxisAlignment = CrossAxisAlignment.start,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: crossAxisAlignment,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        UiText.tiny(
-          text: label,
-          color: ContentColor.second,
-          maxLines: 1,
-          textOverflow: TextOverflow.ellipsis,
-        ),
-        const UiSpace.vertical(space: Space.s2),
-        UiText.t4(
-          text: value,
-          color: valueColor,
-          maxLines: 1,
-          textOverflow: TextOverflow.ellipsis,
-        ),
-      ],
-    );
-  }
-}
-
-class _DashboardSectionHeaderWidget extends StatelessWidget {
+class _UnifiedPaymentItem {
+  final _UnifiedPaymentKind kind;
   final String title;
-  final IconData icon;
-  final Color iconColor;
-  final String? badgeText;
-  final Color? badgeBg;
-  final Color? badgeTextColor;
-  final VoidCallback onSeeAll;
+  final String typeLabel;
+  final int amount;
+  final int dueDateEpoch;
+  final int daysOffset;
+  final bool isOverdue;
+  final bool isDueToday;
+  final bool isIncoming;
+  final bool isBounced;
+  final VoidCallback onTap;
 
-  const _DashboardSectionHeaderWidget({
+  const _UnifiedPaymentItem({
+    required this.kind,
     required this.title,
-    required this.icon,
-    required this.iconColor,
-    this.badgeText,
-    this.badgeBg,
-    this.badgeTextColor,
-    required this.onSeeAll,
+    required this.typeLabel,
+    required this.amount,
+    required this.dueDateEpoch,
+    required this.daysOffset,
+    required this.isOverdue,
+    required this.isDueToday,
+    this.isIncoming = false,
+    this.isBounced = false,
+    required this.onTap,
+  });
+}
+
+class UnifiedUpcomingPaymentsSectionWidget extends StatefulWidget {
+  final DashboardSummaryEntity summary;
+  final String Function(int amount) formatAmount;
+  final void Function(int planId) onTapPlan;
+  final VoidCallback onTapCheques;
+  final void Function(int personId) onTapPerson;
+  final VoidCallback onTapPersonsList;
+  final void Function(int billId) onTapBill;
+  final VoidCallback onSeeAllInstallments;
+  final VoidCallback onSeeAllBills;
+
+  const UnifiedUpcomingPaymentsSectionWidget({
+    super.key,
+    required this.summary,
+    required this.formatAmount,
+    required this.onTapPlan,
+    required this.onTapCheques,
+    required this.onTapPerson,
+    required this.onTapPersonsList,
+    required this.onTapBill,
+    required this.onSeeAllInstallments,
+    required this.onSeeAllBills,
   });
 
   @override
+  State<UnifiedUpcomingPaymentsSectionWidget> createState() =>
+      _UnifiedUpcomingPaymentsSectionWidgetState();
+}
+
+class _UnifiedUpcomingPaymentsSectionWidgetState
+    extends State<UnifiedUpcomingPaymentsSectionWidget> {
+  _PaymentFilter _filter = _PaymentFilter.all;
+
+  List<_UnifiedPaymentItem> _buildAllItems() {
+    final s = widget.summary;
+    final items = <_UnifiedPaymentItem>[];
+    final seenInstallments = <String>{};
+
+    for (final inst in [...s.overdueInstallments, ...s.upcomingInstallments]) {
+      final key =
+          '${inst.planId}_${inst.installmentNumber}_${inst.dueDateEpoch}';
+      if (!seenInstallments.add(key)) continue;
+      items.add(
+        _UnifiedPaymentItem(
+          kind: _UnifiedPaymentKind.installment,
+          title: inst.planTitle,
+          typeLabel:
+              'قسط ${CurrencyFormatter.toPersianDigits('${inst.installmentNumber}')}',
+          amount: inst.remainingAmount,
+          dueDateEpoch: inst.dueDateEpoch,
+          daysOffset: inst.daysOffsetFromToday,
+          isOverdue: inst.isOverdue,
+          isDueToday: inst.isDueToday,
+          onTap: () => widget.onTapPlan(inst.planId),
+        ),
+      );
+    }
+
+    for (final ch in s.upcomingCheques) {
+      final isIssued = ch.type.isIssued;
+      items.add(
+        _UnifiedPaymentItem(
+          kind: _UnifiedPaymentKind.cheque,
+          title: '${isIssued ? 'چک صادره' : 'چک دریافتی'} • ${ch.bankName}',
+          typeLabel: isIssued ? 'چک صادره' : 'چک دریافتی',
+          amount: ch.amount,
+          dueDateEpoch: ch.dueDateEpoch,
+          daysOffset: ch.daysOffsetFromToday,
+          isOverdue: ch.isOverdue,
+          isDueToday: ch.isDueToday,
+          isIncoming: !isIssued,
+          isBounced: ch.isBounced,
+          onTap: widget.onTapCheques,
+        ),
+      );
+    }
+
+    for (final debt in s.upcomingPersonDebts) {
+      items.add(
+        _UnifiedPaymentItem(
+          kind: _UnifiedPaymentKind.debt,
+          title: '${debt.personName} • ${debt.title}',
+          typeLabel: 'قرض',
+          amount: debt.remainingAmount,
+          dueDateEpoch: debt.dueDateEpoch,
+          daysOffset: debt.daysOffsetFromToday,
+          isOverdue: debt.isOverdue,
+          isDueToday: debt.isDueToday,
+          onTap: () => widget.onTapPerson(debt.personId),
+        ),
+      );
+    }
+
+    for (final bill in s.upcomingBills) {
+      items.add(
+        _UnifiedPaymentItem(
+          kind: _UnifiedPaymentKind.bill,
+          title: bill.billTitle,
+          typeLabel: 'قبض / ثابت',
+          amount: bill.expectedAmount,
+          dueDateEpoch: bill.dueDateEpoch,
+          daysOffset: bill.daysOffsetFromToday,
+          isOverdue: bill.isOverdue,
+          isDueToday: bill.isDueToday,
+          onTap: () => widget.onTapBill(bill.billId),
+        ),
+      );
+    }
+
+    items.sort((a, b) => a.dueDateEpoch.compareTo(b.dueDateEpoch));
+    return items;
+  }
+
+  List<_UnifiedPaymentItem> _filteredItems(List<_UnifiedPaymentItem> all) {
+    final list = switch (_filter) {
+      _PaymentFilter.all => all,
+      _PaymentFilter.installments =>
+        all.where((e) => e.kind == _UnifiedPaymentKind.installment).toList(),
+      _PaymentFilter.cheques =>
+        all.where((e) => e.kind == _UnifiedPaymentKind.cheque).toList(),
+      _PaymentFilter.debts =>
+        all.where((e) => e.kind == _UnifiedPaymentKind.debt).toList(),
+      _PaymentFilter.bills =>
+        all.where((e) => e.kind == _UnifiedPaymentKind.bill).toList(),
+    };
+    return list.take(6).toList();
+  }
+
+  void _onSeeAll() {
+    switch (_filter) {
+      case _PaymentFilter.all:
+      case _PaymentFilter.installments:
+        widget.onSeeAllInstallments();
+      case _PaymentFilter.cheques:
+        widget.onTapCheques();
+      case _PaymentFilter.debts:
+        widget.onTapPersonsList();
+      case _PaymentFilter.bills:
+        widget.onSeeAllBills();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final allItems = _buildAllItems();
+    final hasBills = widget.summary.upcomingBills.isNotEmpty;
+    if (_filter == _PaymentFilter.bills && !hasBills) {
+      _filter = _PaymentFilter.all;
+    }
+    final visibleItems = _filteredItems(allItems);
+    final showUndatedDebtRow = _filter == _PaymentFilter.debts &&
+        visibleItems.isEmpty &&
+        widget.summary.totalDebtToPersons > 0;
+
+    final instCount = allItems
+        .where((e) => e.kind == _UnifiedPaymentKind.installment)
+        .length;
+    final chequeCount =
+        allItems.where((e) => e.kind == _UnifiedPaymentKind.cheque).length;
+    final debtCount =
+        allItems.where((e) => e.kind == _UnifiedPaymentKind.debt).length;
+    final billCount =
+        allItems.where((e) => e.kind == _UnifiedPaymentKind.bill).length;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
-            Icon(icon, size: 19, color: iconColor),
+            Icon(
+              Icons.event_note_rounded,
+              size: 19,
+              color: IconColor.primary,
+            ),
             const UiSpace.horizontal(space: Space.s6),
             Expanded(
               child: UiText.t3(
-                text: title,
+                text: AppStrings.upcomingPaymentsTitle,
                 color: ContentColor.first,
                 maxLines: 1,
                 textOverflow: TextOverflow.ellipsis,
               ),
             ),
             TextButton(
-              onPressed: onSeeAll,
+              onPressed: _onSeeAll,
               style: TextButton.styleFrom(
                 visualDensity: VisualDensity.compact,
-                padding: const EdgeInsetsDirectional.symmetric(horizontal: 8),
+                padding: const EdgeInsetsDirectional.symmetric(horizontal: 6),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -1206,645 +758,748 @@ class _DashboardSectionHeaderWidget extends StatelessWidget {
             ),
           ],
         ),
-        if (badgeText != null) ...[
-          const UiSpace.vertical(space: Space.s4),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Container(
-              padding: const EdgeInsetsDirectional.symmetric(
-                horizontal: 8,
-                vertical: 3,
+        const UiSpace.vertical(space: Space.s8),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              _FilterPill(
+                label: AppStrings.paymentFilterAll,
+                count: allItems.length,
+                selected: _filter == _PaymentFilter.all,
+                onTap: () => setState(() => _filter = _PaymentFilter.all),
               ),
+              const UiSpace.horizontal(space: Space.s6),
+              _FilterPill(
+                label: AppStrings.paymentFilterInstallments,
+                count: instCount,
+                selected: _filter == _PaymentFilter.installments,
+                onTap: () =>
+                    setState(() => _filter = _PaymentFilter.installments),
+              ),
+              const UiSpace.horizontal(space: Space.s6),
+              _FilterPill(
+                label: AppStrings.paymentFilterCheques,
+                count: chequeCount,
+                selected: _filter == _PaymentFilter.cheques,
+                onTap: () => setState(() => _filter = _PaymentFilter.cheques),
+              ),
+              const UiSpace.horizontal(space: Space.s6),
+              _FilterPill(
+                label: AppStrings.paymentFilterDebts,
+                count: debtCount,
+                selected: _filter == _PaymentFilter.debts,
+                onTap: () => setState(() => _filter = _PaymentFilter.debts),
+              ),
+              if (hasBills) ...[
+                const UiSpace.horizontal(space: Space.s6),
+                _FilterPill(
+                  label: AppStrings.paymentFilterBills,
+                  count: billCount,
+                  selected: _filter == _PaymentFilter.bills,
+                  onTap: () => setState(() => _filter = _PaymentFilter.bills),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const UiSpace.vertical(space: Space.s10),
+        Container(
+          decoration: BoxDecoration(
+            color: BgColor.second,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: BorderColor.first),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: showUndatedDebtRow
+              ? _UndatedDebtSummaryRow(
+                  totalDebt: widget.summary.totalDebtToPersons,
+                  formatAmount: widget.formatAmount,
+                  onTap: widget.onTapPersonsList,
+                )
+              : visibleItems.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsetsDirectional.symmetric(
+                        horizontal: 16,
+                        vertical: 22,
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.task_alt_rounded,
+                            size: 20,
+                            color: IconColor.success,
+                          ),
+                          const UiSpace.horizontal(space: Space.s8),
+                          Expanded(
+                            child: UiText.caption(
+                              text: _filter == _PaymentFilter.all
+                                  ? AppStrings.noUpcomingPayments
+                                  : AppStrings.noUpcomingPaymentsInCategory,
+                              color: ContentColor.second,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : Column(
+                      children: [
+                        for (var i = 0; i < visibleItems.length; i++) ...[
+                          _UnifiedPaymentRow(
+                            item: visibleItems[i],
+                            formatAmount: widget.formatAmount,
+                          ),
+                          if (i < visibleItems.length - 1)
+                            Divider(
+                              height: 1,
+                              indent: 58,
+                              color: BorderColor.divider,
+                            ),
+                        ],
+                      ],
+                    ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FilterPill extends StatelessWidget {
+  final String label;
+  final int count;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _FilterPill({
+    required this.label,
+    required this.count,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final display = count > 0
+        ? '$label (${CurrencyFormatter.toPersianDigits('$count')})'
+        : label;
+    return Material(
+      color: selected ? BgColor.primary : BgColor.second,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: 12,
+            vertical: 7,
+          ),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: selected ? BgColor.primary : BorderColor.first,
+            ),
+          ),
+          child: UiText.caption(
+            text: display,
+            color: selected ? ContentColor.onPrimary : ContentColor.second,
+            maxLines: 1,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _UnifiedPaymentRow extends StatelessWidget {
+  final _UnifiedPaymentItem item;
+  final String Function(int amount) formatAmount;
+
+  const _UnifiedPaymentRow({
+    required this.item,
+    required this.formatAmount,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isUrgent = item.isOverdue || item.isBounced;
+    final (IconData icon, Color iconBg, Color iconFg) = switch (item.kind) {
+      _UnifiedPaymentKind.installment => (
+          Icons.calendar_month_rounded,
+          isUrgent ? BgColor.dangerLight : BgColor.primaryLight,
+          isUrgent ? IconColor.danger : IconColor.primary,
+        ),
+      _UnifiedPaymentKind.cheque => (
+          Icons.receipt_long_rounded,
+          item.isIncoming
+              ? BgColor.successLight
+              : (isUrgent ? BgColor.dangerLight : BgColor.warningLight),
+          item.isIncoming
+              ? IconColor.success
+              : (isUrgent ? IconColor.danger : IconColor.warning),
+        ),
+      _UnifiedPaymentKind.debt => (
+          Icons.handshake_outlined,
+          isUrgent ? BgColor.dangerLight : BgColor.infoLight,
+          isUrgent ? IconColor.danger : IconColor.info,
+        ),
+      _UnifiedPaymentKind.bill => (
+          Icons.bolt_rounded,
+          isUrgent ? BgColor.dangerLight : BgColor.accentLight,
+          isUrgent ? IconColor.danger : IconColor.accent,
+        ),
+    };
+
+    final dueLabel = _formatRelativeDue(
+      item.daysOffset,
+      isBounced: item.isBounced,
+    );
+    final dateText = JalaliDateUtils.formatEpoch(item.dueDateEpoch);
+    final metaColor = isUrgent
+        ? ContentColor.danger
+        : (item.isDueToday ? ContentColor.warning : ContentColor.second);
+    final amountColor = item.isIncoming
+        ? ContentColor.success
+        : (isUrgent ? ContentColor.danger : ContentColor.first);
+
+    return InkWell(
+      onTap: item.onTap,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.symmetric(
+          horizontal: 12,
+          vertical: 11,
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
               decoration: BoxDecoration(
-                color: badgeBg ?? BgColor.third,
-                borderRadius: BorderRadius.circular(10),
+                color: iconBg,
+                borderRadius: BorderRadius.circular(11),
               ),
-              child: UiText.caption(
-                text: badgeText!,
-                color: badgeTextColor ?? ContentColor.second,
+              child: Icon(icon, size: 18, color: iconFg),
+            ),
+            const UiSpace.horizontal(space: Space.s10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  UiText.t5(
+                    text: item.title,
+                    color: ContentColor.first,
+                    maxLines: 1,
+                    textOverflow: TextOverflow.ellipsis,
+                  ),
+                  const UiSpace.vertical(space: Space.s2),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 1,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      UiText.tiny(
+                        text: '${item.typeLabel} • $dateText',
+                        color: ContentColor.third,
+                        maxLines: 1,
+                        textOverflow: TextOverflow.ellipsis,
+                      ),
+                      UiText.tiny(
+                        text: dueLabel,
+                        color: metaColor,
+                        maxLines: 1,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const UiSpace.horizontal(space: Space.s8),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 98),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerEnd,
+                child: UiText.t5(
+                  text: formatAmount(item.amount),
+                  color: amountColor,
+                  maxLines: 1,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _UndatedDebtSummaryRow extends StatelessWidget {
+  final int totalDebt;
+  final String Function(int amount) formatAmount;
+  final VoidCallback onTap;
+
+  const _UndatedDebtSummaryRow({
+    required this.totalDebt,
+    required this.formatAmount,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.symmetric(
+          horizontal: 14,
+          vertical: 14,
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: BgColor.infoLight,
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Icon(
+                Icons.handshake_outlined,
+                size: 18,
+                color: IconColor.info,
+              ),
+            ),
+            const UiSpace.horizontal(space: Space.s10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  UiText.t5(
+                    text: AppStrings.remainingDebtsLabel,
+                    color: ContentColor.first,
+                  ),
+                  UiText.tiny(
+                    text: 'بدون تاریخ سررسید ثبت‌شده • برای جزئیات بزنید',
+                    color: ContentColor.third,
+                    maxLines: 1,
+                    textOverflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            const UiSpace.horizontal(space: Space.s8),
+            UiText.t5(
+              text: formatAmount(totalDebt),
+              color: ContentColor.danger,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class CompactReportsSummaryCardWidget extends StatefulWidget {
+  final DashboardSummaryEntity summary;
+  final String Function(int amount) formatAmount;
+  final VoidCallback onTapAccounts;
+  final VoidCallback onTapInstallments;
+  final VoidCallback onTapCheques;
+  final VoidCallback onTapPersons;
+
+  const CompactReportsSummaryCardWidget({
+    super.key,
+    required this.summary,
+    required this.formatAmount,
+    required this.onTapAccounts,
+    required this.onTapInstallments,
+    required this.onTapCheques,
+    required this.onTapPersons,
+  });
+
+  @override
+  State<CompactReportsSummaryCardWidget> createState() =>
+      _CompactReportsSummaryCardWidgetState();
+}
+
+class _CompactReportsSummaryCardWidgetState
+    extends State<CompactReportsSummaryCardWidget> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.summary;
+    final netPos = s.netFinancialPosition;
+    final isNetPositive = netPos >= 0;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Icon(
+              Icons.pie_chart_outline_rounded,
+              size: 19,
+              color: IconColor.primary,
+            ),
+            const UiSpace.horizontal(space: Space.s6),
+            Expanded(
+              child: UiText.t3(
+                text: AppStrings.dashboardSummaryReportsTitle,
+                color: ContentColor.first,
                 maxLines: 1,
                 textOverflow: TextOverflow.ellipsis,
               ),
             ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class OverdueInstallmentsSectionWidget extends StatelessWidget {
-  final List<UpcomingInstallmentPreviewEntity> items;
-  final int totalOverdueCount;
-  final int totalOverdueAmount;
-  final String Function(int amount) formatAmount;
-  final VoidCallback onSeeAll;
-  final ValueChanged<int> onTapPlan;
-
-  const OverdueInstallmentsSectionWidget({
-    super.key,
-    required this.items,
-    required this.totalOverdueCount,
-    required this.totalOverdueAmount,
-    required this.formatAmount,
-    required this.onSeeAll,
-    required this.onTapPlan,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    if (items.isEmpty) return const SizedBox.shrink();
-    final countFa = CurrencyFormatter.toPersianDigits('$totalOverdueCount');
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _DashboardSectionHeaderWidget(
-          title: AppStrings.overdueInstallmentsSectionTitle,
-          icon: Icons.warning_amber_rounded,
-          iconColor: IconColor.danger,
-          badgeText: '$countFa قسط • ${formatAmount(totalOverdueAmount)}',
-          badgeBg: BgColor.dangerLight,
-          badgeTextColor: ContentColor.danger,
-          onSeeAll: onSeeAll,
-        ),
-        const UiSpace.vertical(space: Space.s6),
-        ...items.map(
-          (inst) => Padding(
-            padding: const EdgeInsetsDirectional.only(bottom: 8),
-            child: _InstallmentPreviewTileWidget(
-              item: inst,
-              formattedAmount: formatAmount(inst.remainingAmount),
-              onTap: () => onTapPlan(inst.planId),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class NearestInstallmentsSectionWidget extends StatelessWidget {
-  final List<UpcomingInstallmentPreviewEntity> items;
-  final String Function(int amount) formatAmount;
-  final VoidCallback onSeeAll;
-  final ValueChanged<int> onTapPlan;
-
-  const NearestInstallmentsSectionWidget({
-    super.key,
-    required this.items,
-    required this.formatAmount,
-    required this.onSeeAll,
-    required this.onTapPlan,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _DashboardSectionHeaderWidget(
-          title: AppStrings.nearestInstallmentsSectionTitle,
-          icon: Icons.event_repeat_rounded,
-          iconColor: IconColor.primary,
-          onSeeAll: onSeeAll,
-        ),
-        const UiSpace.vertical(space: Space.s6),
-        if (items.isEmpty)
-          UiCard.medium(
-            child: Row(
-              children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: BgColor.successLight,
-                    borderRadius: BorderRadius.circular(10),
+            TextButton(
+              onPressed: () => setState(() => _expanded = !_expanded),
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsetsDirectional.symmetric(horizontal: 6),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  UiText.caption(
+                    text: _expanded
+                        ? AppStrings.lessDetailsAction
+                        : AppStrings.moreDetailsAction,
+                    color: ContentColor.primary,
                   ),
-                  child: Icon(
-                    Icons.check_circle_outline_rounded,
-                    color: IconColor.success,
-                    size: 20,
+                  const UiSpace.horizontal(space: Space.s2),
+                  Icon(
+                    _expanded
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    size: 18,
+                    color: IconColor.primary,
                   ),
-                ),
-                const UiSpace.horizontal(space: Space.s8),
-                Expanded(
-                  child: UiText.caption(
-                    text: AppStrings.noNearestInstallments,
-                    color: ContentColor.second,
-                  ),
-                ),
-              ],
-            ),
-          )
-        else
-          ...items.map(
-            (inst) => Padding(
-              padding: const EdgeInsetsDirectional.only(bottom: 8),
-              child: _InstallmentPreviewTileWidget(
-                item: inst,
-                formattedAmount: formatAmount(inst.remainingAmount),
-                onTap: () => onTapPlan(inst.planId),
+                ],
               ),
             ),
-          ),
-      ],
-    );
-  }
-}
-
-class NearestChequesSectionWidget extends StatelessWidget {
-  final List<UpcomingChequePreviewEntity> items;
-  final String Function(int amount) formatAmount;
-  final VoidCallback onSeeAll;
-  final ValueChanged<int> onTapCheque;
-
-  const NearestChequesSectionWidget({
-    super.key,
-    required this.items,
-    required this.formatAmount,
-    required this.onSeeAll,
-    required this.onTapCheque,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _DashboardSectionHeaderWidget(
-          title: AppStrings.nearestChequesSectionTitle,
-          icon: Icons.confirmation_number_outlined,
-          iconColor: IconColor.warning,
-          onSeeAll: onSeeAll,
+          ],
         ),
-        const UiSpace.vertical(space: Space.s6),
-        if (items.isEmpty)
-          UiCard.medium(
-            child: Row(
-              children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: BgColor.third,
-                    borderRadius: BorderRadius.circular(10),
+        const UiSpace.vertical(space: Space.s8),
+        Container(
+          padding: const EdgeInsetsDirectional.all(14),
+          decoration: BoxDecoration(
+            color: BgColor.second,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: BorderColor.first),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: _CompactReportTile(
+                      label: 'موجودی کل',
+                      value: widget.formatAmount(s.totalBalance),
+                      hint:
+                          '${CurrencyFormatter.toPersianDigits('${s.activeAccountsCount}')} حساب فعال',
+                      icon: Icons.account_balance_rounded,
+                      tintBg: BgColor.successLight,
+                      tintFg: IconColor.success,
+                      onTap: widget.onTapAccounts,
+                    ),
                   ),
-                  child: Icon(
-                    Icons.confirmation_number_outlined,
-                    color: IconColor.second,
-                    size: 20,
+                  const UiSpace.horizontal(space: Space.s10),
+                  Expanded(
+                    child: _CompactReportTile(
+                      label: 'مانده اقساط',
+                      value: widget
+                          .formatAmount(s.totalRemainingInstallmentsDebt),
+                      hint:
+                          '${CurrencyFormatter.toPersianDigits('${s.totalRemainingInstallmentsCount}')} قسط باقی‌مانده',
+                      icon: Icons.calendar_today_rounded,
+                      tintBg: BgColor.primaryLight,
+                      tintFg: IconColor.primary,
+                      onTap: widget.onTapInstallments,
+                    ),
                   ),
-                ),
-                const UiSpace.horizontal(space: Space.s8),
-                Expanded(
-                  child: UiText.caption(
-                    text: AppStrings.noNearestCheques,
+                ],
+              ),
+              const UiSpace.vertical(space: Space.s10),
+              Row(
+                children: [
+                  Expanded(
+                    child: _CompactReportTile(
+                      label: 'چک صادره',
+                      value: widget.formatAmount(s.pendingIssuedChequesAmount),
+                      hint:
+                          '${CurrencyFormatter.toPersianDigits('${s.pendingIssuedChequesCount}')} چک در جریان',
+                      icon: Icons.receipt_long_rounded,
+                      tintBg: BgColor.warningLight,
+                      tintFg: IconColor.warning,
+                      onTap: widget.onTapCheques,
+                    ),
+                  ),
+                  const UiSpace.horizontal(space: Space.s10),
+                  Expanded(
+                    child: _CompactReportTile(
+                      label: s.totalDebtToPersons >= s.totalReceivableFromPersons
+                          ? AppStrings.remainingDebtsLabel
+                          : AppStrings.receivableFromPersonsLabel,
+                      value: widget.formatAmount(
+                        s.totalDebtToPersons >= s.totalReceivableFromPersons
+                            ? s.totalDebtToPersons
+                            : s.totalReceivableFromPersons,
+                      ),
+                      hint: s.totalDebtToPersons > 0 &&
+                              s.totalReceivableFromPersons > 0
+                          ? 'طلب: ${widget.formatAmount(s.totalReceivableFromPersons)}'
+                          : 'حساب اشخاص',
+                      icon: Icons.people_outline_rounded,
+                      tintBg: BgColor.infoLight,
+                      tintFg: IconColor.info,
+                      onTap: widget.onTapPersons,
+                    ),
+                  ),
+                ],
+              ),
+              const UiSpace.vertical(space: Space.s12),
+              Divider(height: 1, color: BorderColor.divider),
+              const UiSpace.vertical(space: Space.s10),
+              Row(
+                children: [
+                  UiText.caption(
+                    text: AppStrings.netFinancialPositionLabel,
                     color: ContentColor.second,
                   ),
-                ),
-              ],
-            ),
-          )
-        else
-          ...items.map(
-            (cheque) => Padding(
-              padding: const EdgeInsetsDirectional.only(bottom: 8),
-              child: _ChequePreviewTileWidget(
-                cheque: cheque,
-                formattedAmount: formatAmount(cheque.amount),
-                onTap: () => onTapCheque(cheque.chequeId),
+                  const Spacer(),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: UiText.t4(
+                        text: widget.formatAmount(netPos),
+                        color: isNetPositive
+                            ? ContentColor.success
+                            : ContentColor.danger,
+                        maxLines: 1,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ),
+              if (_expanded) ...[
+                const UiSpace.vertical(space: Space.s12),
+                Divider(height: 1, color: BorderColor.divider),
+                const UiSpace.vertical(space: Space.s12),
+                _ExpandedDetailRow(
+                  label: AppStrings.next7DaysTitle,
+                  value: widget.formatAmount(s.next7DaysCommitmentsAmount),
+                ),
+                const UiSpace.vertical(space: Space.s6),
+                _ExpandedDetailRow(
+                  label: AppStrings.issuedChequesPendingLabel,
+                  value:
+                      '${widget.formatAmount(s.pendingIssuedChequesAmount)} (${CurrencyFormatter.toPersianDigits('${s.pendingIssuedChequesCount}')})',
+                ),
+                const UiSpace.vertical(space: Space.s6),
+                _ExpandedDetailRow(
+                  label: AppStrings.receivedChequesPendingLabel,
+                  value:
+                      '${widget.formatAmount(s.pendingReceivedChequesAmount)} (${CurrencyFormatter.toPersianDigits('${s.pendingReceivedChequesCount}')})',
+                  valueColor: ContentColor.success,
+                ),
+                if (s.monthlyInstallmentsCommitment > 0 ||
+                    s.monthlyBillsCommitment > 0 ||
+                    s.monthlyChequesCommitment > 0) ...[
+                  const UiSpace.vertical(space: Space.s10),
+                  UiText.tiny(
+                    text: 'تفکیک تعهدات ماه جاری',
+                    color: ContentColor.third,
+                  ),
+                  const UiSpace.vertical(space: Space.s6),
+                  if (s.monthlyInstallmentsCommitment > 0)
+                    _ExpandedDetailRow(
+                      label: 'اقساط ماه',
+                      value:
+                          widget.formatAmount(s.monthlyInstallmentsCommitment),
+                    ),
+                  if (s.monthlyBillsCommitment > 0) ...[
+                    const UiSpace.vertical(space: Space.s4),
+                    _ExpandedDetailRow(
+                      label: 'هزینه ثابت و قبوض',
+                      value: widget.formatAmount(s.monthlyBillsCommitment),
+                    ),
+                  ],
+                  if (s.monthlyChequesCommitment > 0) ...[
+                    const UiSpace.vertical(space: Space.s4),
+                    _ExpandedDetailRow(
+                      label: 'چک‌های صادره ماه',
+                      value: widget.formatAmount(s.monthlyChequesCommitment),
+                    ),
+                  ],
+                ],
+                if (s.categoryDebtBreakdown.isNotEmpty) ...[
+                  const UiSpace.vertical(space: Space.s10),
+                  UiText.tiny(
+                    text: 'تفکیک دسته‌بندی بدهی اقساط',
+                    color: ContentColor.third,
+                  ),
+                  const UiSpace.vertical(space: Space.s6),
+                  ...s.categoryDebtBreakdown.map((cat) {
+                    final total = s.totalRemainingInstallmentsDebt <= 0
+                        ? 1
+                        : s.totalRemainingInstallmentsDebt;
+                    final ratio = (cat.remainingAmount / total).clamp(0.0, 1.0);
+                    final barColor = switch (cat.category) {
+                      InstallmentCategory.bankLoan => BgColor.primary,
+                      InstallmentCategory.personalInstallment => BgColor.info,
+                      InstallmentCategory.storeBnpl => BgColor.accent,
+                    };
+                    return Padding(
+                      padding: const EdgeInsetsDirectional.only(bottom: 6),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _ExpandedDetailRow(
+                            label: cat.category.label,
+                            value: widget.formatAmount(cat.remainingAmount),
+                          ),
+                          const UiSpace.vertical(space: Space.s4),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                              value: ratio,
+                              minHeight: 5,
+                              backgroundColor: BgColor.third,
+                              valueColor:
+                                  AlwaysStoppedAnimation<Color>(barColor),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                ],
+              ],
+            ],
           ),
+        ),
       ],
     );
   }
 }
 
-class UpcomingBillsSectionWidget extends StatelessWidget {
-  final List<UpcomingBillPreviewEntity> items;
-  final String Function(int amount) formatAmount;
-  final VoidCallback onSeeAll;
-  final ValueChanged<int> onTapBill;
+class _CompactReportTile extends StatelessWidget {
+  final String label;
+  final String value;
+  final String hint;
+  final IconData icon;
+  final Color tintBg;
+  final Color tintFg;
+  final VoidCallback onTap;
 
-  const UpcomingBillsSectionWidget({
-    super.key,
-    required this.items,
-    required this.formatAmount,
-    required this.onSeeAll,
-    required this.onTapBill,
+  const _CompactReportTile({
+    required this.label,
+    required this.value,
+    required this.hint,
+    required this.icon,
+    required this.tintBg,
+    required this.tintFg,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    if (items.isEmpty) return const SizedBox.shrink();
+    return Material(
+      color: BgColor.first,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.all(10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 26,
+                    height: 26,
+                    decoration: BoxDecoration(
+                      color: tintBg,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Icon(icon, size: 14, color: tintFg),
+                  ),
+                  const UiSpace.horizontal(space: Space.s6),
+                  Expanded(
+                    child: UiText.tiny(
+                      text: label,
+                      color: ContentColor.second,
+                      maxLines: 1,
+                      textOverflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+              const UiSpace.vertical(space: Space.s8),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: UiText.t5(
+                  text: value,
+                  color: ContentColor.first,
+                  maxLines: 1,
+                ),
+              ),
+              const UiSpace.vertical(space: Space.s2),
+              UiText.tiny(
+                text: hint,
+                color: ContentColor.third,
+                maxLines: 1,
+                textOverflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+class _ExpandedDetailRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color? valueColor;
+
+  const _ExpandedDetailRow({
+    required this.label,
+    required this.value,
+    this.valueColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
       children: [
-        _DashboardSectionHeaderWidget(
-          title: AppStrings.upcomingBillsSectionTitle,
-          icon: Icons.receipt_long_outlined,
-          iconColor: IconColor.info,
-          onSeeAll: onSeeAll,
+        Expanded(
+          child: UiText.caption(
+            text: label,
+            color: ContentColor.second,
+            maxLines: 1,
+            textOverflow: TextOverflow.ellipsis,
+          ),
         ),
-        const UiSpace.vertical(space: Space.s6),
-        ...items.map(
-          (bill) => Padding(
-            padding: const EdgeInsetsDirectional.only(bottom: 8),
-            child: _BillPreviewTileWidget(
-              bill: bill,
-              formattedAmount: bill.expectedAmount > 0
-                  ? formatAmount(bill.expectedAmount)
-                  : 'مبلغ متغیر',
-              onTap: () => onTapBill(bill.billId),
+        const UiSpace.horizontal(space: Space.s8),
+        Flexible(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerEnd,
+            child: UiText.caption(
+              text: value,
+              color: valueColor ?? ContentColor.first,
+              maxLines: 1,
             ),
           ),
         ),
       ],
-    );
-  }
-}
-
-class _InstallmentPreviewTileWidget extends StatelessWidget {
-  final UpcomingInstallmentPreviewEntity item;
-  final String formattedAmount;
-  final VoidCallback onTap;
-
-  const _InstallmentPreviewTileWidget({
-    required this.item,
-    required this.formattedAmount,
-    required this.onTap,
-  });
-
-  IconData _leadingIcon() {
-    return switch (item.category) {
-      InstallmentCategory.bankLoan => Icons.account_balance_outlined,
-      InstallmentCategory.personalInstallment => Icons.handshake_outlined,
-      InstallmentCategory.storeBnpl => Icons.shopping_bag_outlined,
-    };
-  }
-
-  String _relativeDueLabel() {
-    if (item.isDueToday) return AppStrings.statusDueToday;
-    if (item.isOverdue) {
-      final days = CurrencyFormatter.toPersianDigits(
-        '${item.daysOffsetFromToday.abs()}',
-      );
-      return '$days روز تاخیر';
-    }
-    final days = CurrencyFormatter.toPersianDigits(
-      '${item.daysOffsetFromToday}',
-    );
-    return '$days روز مانده';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final statusBg = item.isOverdue
-        ? BgColor.dangerLight
-        : item.isDueToday
-            ? BgColor.warningLight
-            : BgColor.primaryLight;
-    final statusColor = item.isOverdue
-        ? ContentColor.danger
-        : item.isDueToday
-            ? ContentColor.warning
-            : ContentColor.primary;
-    final instNumFa = CurrencyFormatter.toPersianDigits(
-      '${item.installmentNumber}',
-    );
-    final providerPrefix = item.providerName.trim().isNotEmpty
-        ? '${item.providerName} • '
-        : '';
-
-    return UiCard.medium(
-      onTap: onTap,
-      child: Row(
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: statusBg,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(
-              _leadingIcon(),
-              size: 19,
-              color: statusColor,
-            ),
-          ),
-          const UiSpace.horizontal(space: Space.s8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                UiText.t4(
-                  text: item.planTitle,
-                  color: ContentColor.first,
-                  maxLines: 1,
-                  textOverflow: TextOverflow.ellipsis,
-                ),
-                const UiSpace.vertical(space: Space.s2),
-                UiText.caption(
-                  text:
-                      '${providerPrefix}قسط $instNumFa • ${JalaliDateUtils.formatEpoch(item.dueDateEpoch)}',
-                  color: ContentColor.second,
-                  maxLines: 1,
-                  textOverflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-          const UiSpace.horizontal(space: Space.s8),
-          Flexible(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                UiText.t4(
-                  text: formattedAmount,
-                  color: ContentColor.first,
-                  maxLines: 1,
-                  textOverflow: TextOverflow.ellipsis,
-                ),
-                const UiSpace.vertical(space: Space.s4),
-                Container(
-                  padding: const EdgeInsetsDirectional.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: statusBg,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: UiText.caption(
-                    text: _relativeDueLabel(),
-                    color: statusColor,
-                    maxLines: 1,
-                    textOverflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ChequePreviewTileWidget extends StatelessWidget {
-  final UpcomingChequePreviewEntity cheque;
-  final String formattedAmount;
-  final VoidCallback onTap;
-
-  const _ChequePreviewTileWidget({
-    required this.cheque,
-    required this.formattedAmount,
-    required this.onTap,
-  });
-
-  String _relativeDueLabel() {
-    if (cheque.isBounced) return 'برگشتی';
-    if (cheque.isDueToday) return AppStrings.statusDueToday;
-    if (cheque.isOverdue) {
-      final days = CurrencyFormatter.toPersianDigits(
-        '${cheque.daysOffsetFromToday.abs()}',
-      );
-      return '$days روز تاخیر';
-    }
-    final days = CurrencyFormatter.toPersianDigits(
-      '${cheque.daysOffsetFromToday}',
-    );
-    return '$days روز مانده';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final isUrgent = cheque.isOverdue || cheque.isBounced;
-    final statusBg = isUrgent
-        ? BgColor.dangerLight
-        : cheque.isDueToday
-            ? BgColor.warningLight
-            : (cheque.type.isReceived
-                ? BgColor.successLight
-                : BgColor.warningLight);
-    final statusColor = isUrgent
-        ? ContentColor.danger
-        : cheque.isDueToday
-            ? ContentColor.warning
-            : (cheque.type.isReceived
-                ? ContentColor.success
-                : ContentColor.warning);
-
-    final metaParts = <String>[
-      JalaliDateUtils.formatEpoch(cheque.dueDateEpoch),
-      if (!cheque.isSayadRegistered) AppStrings.chequeSayadUnregisteredWarning,
-      if (cheque.isLinkedToCommitment) 'متصل به تعهد',
-    ];
-
-    return UiCard.medium(
-      onTap: onTap,
-      child: Row(
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: statusBg,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(
-              cheque.type.isReceived
-                  ? Icons.call_received_rounded
-                  : Icons.call_made_rounded,
-              size: 19,
-              color: statusColor,
-            ),
-          ),
-          const UiSpace.horizontal(space: Space.s8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                UiText.t4(
-                  text: '${cheque.type.label} • ${cheque.bankName}',
-                  color: ContentColor.first,
-                  maxLines: 1,
-                  textOverflow: TextOverflow.ellipsis,
-                ),
-                const UiSpace.vertical(space: Space.s2),
-                UiText.caption(
-                  text: metaParts.join(' • '),
-                  color: !cheque.isSayadRegistered
-                      ? ContentColor.danger
-                      : ContentColor.second,
-                  maxLines: 1,
-                  textOverflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-          const UiSpace.horizontal(space: Space.s8),
-          Flexible(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                UiText.t4(
-                  text: formattedAmount,
-                  color: ContentColor.first,
-                  maxLines: 1,
-                  textOverflow: TextOverflow.ellipsis,
-                ),
-                const UiSpace.vertical(space: Space.s4),
-                Container(
-                  padding: const EdgeInsetsDirectional.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: statusBg,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: UiText.caption(
-                    text: _relativeDueLabel(),
-                    color: statusColor,
-                    maxLines: 1,
-                    textOverflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BillPreviewTileWidget extends StatelessWidget {
-  final UpcomingBillPreviewEntity bill;
-  final String formattedAmount;
-  final VoidCallback onTap;
-
-  const _BillPreviewTileWidget({
-    required this.bill,
-    required this.formattedAmount,
-    required this.onTap,
-  });
-
-  IconData _leadingIcon() {
-    return switch (bill.billKind) {
-      RecurringBillKind.housing => Icons.home_work_outlined,
-      RecurringBillKind.utility => Icons.bolt_outlined,
-      RecurringBillKind.subscription => Icons.wifi_rounded,
-      RecurringBillKind.insurance => Icons.shield_outlined,
-      RecurringBillKind.educationCommute => Icons.school_outlined,
-      RecurringBillKind.other => Icons.receipt_long_outlined,
-    };
-  }
-
-  String _relativeDueLabel() {
-    if (bill.isDueToday) return AppStrings.statusDueToday;
-    if (bill.isOverdue) {
-      final days = CurrencyFormatter.toPersianDigits(
-        '${bill.daysOffsetFromToday.abs()}',
-      );
-      return '$days روز تاخیر';
-    }
-    final days = CurrencyFormatter.toPersianDigits(
-      '${bill.daysOffsetFromToday}',
-    );
-    return '$days روز مانده';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final statusBg = bill.isOverdue
-        ? BgColor.dangerLight
-        : bill.isDueToday
-            ? BgColor.warningLight
-            : BgColor.infoLight;
-    final statusColor = bill.isOverdue
-        ? ContentColor.danger
-        : bill.isDueToday
-            ? ContentColor.warning
-            : ContentColor.info;
-
-    return UiCard.medium(
-      onTap: onTap,
-      child: Row(
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: statusBg,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(
-              _leadingIcon(),
-              size: 19,
-              color: statusColor,
-            ),
-          ),
-          const UiSpace.horizontal(space: Space.s8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                UiText.t4(
-                  text: bill.billTitle,
-                  color: ContentColor.first,
-                  maxLines: 1,
-                  textOverflow: TextOverflow.ellipsis,
-                ),
-                const UiSpace.vertical(space: Space.s2),
-                UiText.caption(
-                  text:
-                      '${bill.billKind.label} • ${JalaliDateUtils.formatEpoch(bill.dueDateEpoch)}',
-                  color: ContentColor.second,
-                  maxLines: 1,
-                  textOverflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-          const UiSpace.horizontal(space: Space.s8),
-          Flexible(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                UiText.t4(
-                  text: formattedAmount,
-                  color: ContentColor.first,
-                  maxLines: 1,
-                  textOverflow: TextOverflow.ellipsis,
-                ),
-                const UiSpace.vertical(space: Space.s4),
-                Container(
-                  padding: const EdgeInsetsDirectional.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: statusBg,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: UiText.caption(
-                    text: _relativeDueLabel(),
-                    color: statusColor,
-                    maxLines: 1,
-                    textOverflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

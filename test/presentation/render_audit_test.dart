@@ -111,6 +111,7 @@ import 'package:paapp/features/persons/presentation/screens/person_detail_screen
 import 'package:paapp/features/persons/presentation/screens/persons_screen.dart';
 import 'package:paapp/features/persons/presentation/widgets/add_edit_person_entry_sheet_widget.dart';
 import 'package:paapp/features/persons/presentation/widgets/add_edit_person_sheet_widget.dart';
+import 'package:paapp/features/persons/presentation/widgets/settle_person_sheet_widget.dart';
 import 'package:paapp/features/recurring_bills/domain/entities/bill_occurrence_entity.dart';
 import 'package:paapp/features/recurring_bills/domain/entities/expense_category_entity.dart';
 import 'package:paapp/features/recurring_bills/domain/entities/recurring_bill_entity.dart';
@@ -2261,24 +2262,31 @@ void main() {
     );
     await chequesCtrl.loadCheques();
 
-    // 1) DashboardScreen with extended reports, overdue installments, nearest installments, nearest cheques & bills in Light & Dark
+    // 1) DashboardScreen redesigned calm layout (balance summary, quick actions, unified upcoming payments, compact reports) in Light & Dark
     for (final dark in [false, true]) {
       await tester.pumpWidget(_wrapTestApp(const DashboardScreen(), dark: dark));
       await tester.pumpAndSettle();
       expect(find.text(AppStrings.chequeCoverageAlertTitle), findsOneWidget);
-      expect(find.text(AppStrings.dashboardReportsTitle), findsOneWidget);
+      expect(find.text(AppStrings.upcomingPaymentsTitle), findsOneWidget);
       expect(
-        find.text(AppStrings.overdueInstallmentsSectionTitle),
+        find.text(AppStrings.dashboardSummaryReportsTitle),
         findsOneWidget,
       );
-      expect(
-        find.text(AppStrings.nearestInstallmentsSectionTitle),
-        findsOneWidget,
-      );
-      expect(find.text(AppStrings.nearestChequesSectionTitle), findsOneWidget);
-      expect(find.text(AppStrings.upcomingBillsSectionTitle), findsOneWidget);
       expect(find.textContaining('چک صادره • بانک ملی'), findsOneWidget);
       expect(find.textContaining('چک دریافتی • بانک سامان'), findsOneWidget);
+
+      // Expand details in compact reports card
+      final moreDetailsFinder = find.text(AppStrings.moreDetailsAction);
+      await tester.ensureVisible(moreDetailsFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(moreDetailsFinder);
+      await tester.pumpAndSettle();
+      expect(find.text(AppStrings.lessDetailsAction), findsOneWidget);
+      final lessDetailsFinder = find.text(AppStrings.lessDetailsAction);
+      await tester.ensureVisible(lessDetailsFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(lessDetailsFinder);
+      await tester.pumpAndSettle();
 
       final dashCtx = tester.element(find.byType(DashboardScreen));
       showReminderDiagnosticsSheet(
@@ -2428,6 +2436,9 @@ void main() {
         createPersonUseCase: CreatePersonUseCase(personRepo),
         updatePersonUseCase: UpdatePersonUseCase(personRepo),
         deletePersonUseCase: DeletePersonUseCase(personRepo),
+        createPersonEntryUseCase: CreatePersonEntryUseCase(personRepo),
+        closeSettlementPeriodUseCase: CloseSettlementPeriodUseCase(personRepo),
+        getActiveAccountsUseCase: GetActiveAccountsUseCase(accountRepo),
         syncRemindersUseCase: SyncPersonRemindersUseCase(
           personRepo,
           _NoopPersonReminderScheduler(),
@@ -2439,10 +2450,23 @@ void main() {
 
     for (final dark in [false, true]) {
       await tester.pumpWidget(
-        _wrapTestApp(const PersonsScreen(isRootTab: true), dark: dark),
+        _wrapTestApp(
+          KeyedSubtree(
+            key: ValueKey('persons_list_$dark'),
+            child: const PersonsScreen(isRootTab: true),
+          ),
+          dark: dark,
+        ),
       );
       await tester.pumpAndSettle();
+      expect(find.text(AppStrings.personNetSummaryLabel), findsOneWidget);
       expect(find.text('محمدرضا حسینی طباطبایی'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('فروشگاه لوازم خانگی البرز'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       expect(find.text('فروشگاه لوازم خانگی البرز'), findsOneWidget);
     }
 
@@ -2487,6 +2511,12 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('محمدرضا حسینی طباطبایی'), findsOneWidget);
+      expect(find.text('پرداخت کردم'), findsNothing);
+      expect(find.text('دریافت کردم'), findsNothing);
+      expect(find.text('بدهکار شدم'), findsNothing);
+      expect(find.text('طلبکار شدم'), findsNothing);
+      expect(find.text('ثبت بدهی'), findsOneWidget);
+      expect(find.text('ثبت بستانکاری'), findsOneWidget);
 
       await tester.scrollUntilVisible(
         find.text(AppStrings.personLinkedCommitmentsTitle),
@@ -2498,6 +2528,14 @@ void main() {
         find.text(AppStrings.personLinkedCommitmentsTitle),
         findsOneWidget,
       );
+
+      await tester.scrollUntilVisible(
+        find.text(AppStrings.personSettleItemAction),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(AppStrings.personSettleItemAction), findsAtLeastNWidgets(1));
 
       await tester.scrollUntilVisible(
         find.text(AppStrings.personClosedPeriodsTitle),
@@ -2518,7 +2556,226 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text(AppStrings.personEditEntryTitle), findsOneWidget);
+    expect(find.text('پرداخت کردم'), findsNothing);
+    expect(find.text('دریافت کردم'), findsNothing);
+    expect(find.text('بدهکار شدم'), findsNothing);
+    expect(find.text('طلبکار شدم'), findsNothing);
+    expect(find.text('ثبت بدهی'), findsAtLeastNWidgets(1));
+    expect(find.text('ثبت بستانکاری'), findsAtLeastNWidgets(1));
     Navigator.of(detailCtx, rootNavigator: true).pop();
     await tester.pumpAndSettle();
+
+    // Debt settlement sheet (negative balance) with Dropdown
+    showSettlePersonSheet(
+      context: detailCtx,
+      personName: 'فروشگاه لوازم خانگی البرز',
+      currentNetBalance: -4200000,
+      activeAccounts: detailCtrl.activeAccounts,
+      imageStorageService: Get.find<ImageStorageService>(),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('تاثیر لحظه‌ای در محاسبات'), findsOneWidget);
+    Navigator.of(detailCtx, rootNavigator: true).pop();
+    await tester.pumpAndSettle();
+
+    // Per-entry settlement sheet (targetEntry) with Dropdown
+    showSettlePersonSheet(
+      context: detailCtx,
+      personName: 'محمدرضا حسینی طباطبایی',
+      currentNetBalance: 12500000,
+      activeAccounts: detailCtrl.activeAccounts,
+      imageStorageService: Get.find<ImageStorageService>(),
+      targetEntry: detailCtrl.detail.value!.openEntries.first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('تاثیر لحظه‌ای در محاسبات'), findsOneWidget);
+    Navigator.of(detailCtx, rootNavigator: true).pop();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+      'Installments summary reports, PlanDetail 2-tab schedule, and Edit Plan Obx/fields work at 320x640 1.2x (Light & Dark)',
+      (tester) async {
+    await setPhoneViewport(tester, size: const Size(320, 640));
+    tester.platformDispatcher.textScaleFactorTestValue = 1.2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final repo = _FakeInstallmentRepo();
+    final accRepo = _FakeAccountRepo();
+    final personRepo = _FakePersonRepo();
+    final todayEpoch =
+        JalaliDateUtils.epochFromJalali(JalaliDateUtils.todayJalali());
+
+    // 1) InstallmentsScreen summary banner metrics
+    final instCtrl = Get.put(
+      InstallmentsController(
+        getAllPlansUseCase: GetAllInstallmentPlansUseCase(repo),
+        syncRemindersUseCase:
+            SyncInstallmentRemindersUseCase(repo, _NoopReminderScheduler()),
+      ),
+    );
+    await instCtrl.loadPlans();
+
+    for (final dark in [false, true]) {
+      await tester.pumpWidget(
+        _wrapTestApp(
+          KeyedSubtree(
+            key: ValueKey('inst_summary_$dark'),
+            child: const InstallmentsScreen(),
+          ),
+          dark: dark,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('مبلغ وام‌های دریافتی'), findsOneWidget);
+      expect(find.text('تعداد طرح‌ها'), findsOneWidget);
+      expect(find.textContaining('اقساط پرداخت‌شده:'), findsOneWidget);
+    }
+
+    // 2) PlanDetailScreen 2 tabs (NO 'همه' tab) & paid count
+    final detailCtrl = Get.put(
+      PlanDetailController(
+        getPlanDetailUseCase: GetInstallmentPlanDetailUseCase(repo),
+        getInstallmentPaymentsUseCase: GetInstallmentPaymentsUseCase(repo),
+        payInstallmentUseCase: PayInstallmentUseCase(repo),
+        rollbackPaymentUseCase: RollbackInstallmentPaymentUseCase(repo),
+        updateInstallmentAmountUseCase: UpdateInstallmentAmountUseCase(repo),
+        earlySettlePlanUseCase: EarlySettlePlanUseCase(repo),
+        undoEarlySettlementUseCase: UndoEarlySettlementUseCase(repo),
+        deletePlanUseCase: DeleteInstallmentPlanUseCase(repo),
+        syncRemindersUseCase:
+            SyncInstallmentRemindersUseCase(repo, _NoopReminderScheduler()),
+        getActiveAccountsUseCase: GetActiveAccountsUseCase(accRepo),
+        imageStorageService: Get.find<ImageStorageService>(),
+        initialPlanId: 1,
+      ),
+    );
+    await detailCtrl.loadDetail();
+
+    for (final dark in [false, true]) {
+      await tester.pumpWidget(
+        _wrapTestApp(
+          KeyedSubtree(
+            key: ValueKey('plan_detail_tabs_$dark'),
+            child: const PlanDetailScreen(),
+          ),
+          dark: dark,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('جدول اقساط'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('جدول اقساط'), findsOneWidget);
+      expect(find.textContaining('پرداخت‌شده:'), findsAtLeastNWidgets(1));
+      expect(find.text('پرداخت‌نشده'), findsOneWidget);
+      expect(find.text('پرداخت‌شده'), findsOneWidget);
+      expect(find.text('همه'), findsNothing);
+
+      // Switch to paid tab and back
+      await tester.tap(find.text('پرداخت‌شده'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('پرداخت‌نشده'));
+      await tester.pumpAndSettle();
+    }
+
+    // 3) Edit Mode on AddInstallmentPlanScreen: zero Obx crash, all fields loaded
+    final editSummary = InstallmentPlanSummaryEntity(
+      plan: InstallmentPlanEntity(
+        id: 77,
+        category: InstallmentCategory.bankLoan,
+        subType: InstallmentSubType.bankGeneral,
+        paymentMethod: InstallmentPaymentMethod.cheque,
+        title: 'وام ودیعه مسکن تست ویرایش',
+        providerName: 'بانک ملت',
+        personId: 1,
+        principalAmount: 150000000,
+        downPayment: 10000000,
+        upfrontFee: 2500000,
+        interestRate: 18,
+        disbursementDate: todayEpoch,
+        defaultAccountId: 1,
+        totalAmount: 180000000,
+        totalCount: 12,
+        referenceCode: 'LN-998877',
+        penaltyRate: 24,
+        reminderDays: const [7, 3, 1],
+        note: 'یادداشت تستی ویرایش وام',
+        createdAt: 1700000000000,
+      ),
+      installments: [
+        InstallmentEntity(
+          id: 501,
+          planId: 77,
+          installmentNumber: 1,
+          amount: 15000000,
+          paidAmount: 15000000,
+          dueDate: todayEpoch,
+        ),
+        InstallmentEntity(
+          id: 502,
+          planId: 77,
+          installmentNumber: 2,
+          amount: 15000000,
+          paidAmount: 0,
+          dueDate: todayEpoch,
+        ),
+      ],
+    );
+
+    Get.routing.args = editSummary;
+    final editCtrl = Get.put(
+      AddInstallmentPlanController(
+        createPlanUseCase: CreateInstallmentPlanUseCase(repo),
+        syncRemindersUseCase:
+            SyncInstallmentRemindersUseCase(repo, _NoopReminderScheduler()),
+        getActiveAccountsUseCase: GetActiveAccountsUseCase(accRepo),
+        getAllPersonsUseCase: GetAllPersonsUseCase(personRepo),
+      ),
+    );
+    expect(editCtrl.isEditMode, isTrue);
+    expect(editCtrl.parsedPrincipalAmount.value, 150000000);
+    expect(editCtrl.titleController.text, 'وام ودیعه مسکن تست ویرایش');
+    expect(editCtrl.providerController.text, 'بانک ملت');
+    expect(editCtrl.interestRateController.text, '18');
+    expect(editCtrl.penaltyRateController.text, '24');
+    expect(editCtrl.referenceCodeController.text, 'LN-998877');
+    expect(editCtrl.noteController.text, 'یادداشت تستی ویرایش وام');
+    expect(editCtrl.selectedAccountId.value, 1);
+    expect(editCtrl.selectedPersonId.value, 1);
+    expect(editCtrl.hasDisbursementDate.value, isTrue);
+
+    await tester.pumpWidget(_wrapTestApp(const AddInstallmentPlanScreen()));
+    await tester.pumpAndSettle();
+
+    // First scroll to Section 4 due date picker & test changing it
+    await tester.scrollUntilVisible(
+      find.textContaining('تاریخ سررسید قسط بعدی'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('تاریخ سررسید قسط بعدی'), findsOneWidget);
+    editCtrl.setFirstDueJalali(
+      JalaliDateUtils.addDays(editCtrl.firstDueJalali.value, 5),
+    );
+    await tester.pumpAndSettle();
+    expect(editCtrl.hasEditDueDateChanged.value, isTrue);
+
+    // Then scroll all the way down through Section 5 & Save button
+    await tester.scrollUntilVisible(
+      find.text(AppStrings.save),
+      350,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(AppStrings.save), findsOneWidget);
+    expect(find.text('یادداشت تستی ویرایش وام'), findsOneWidget);
+    expect(find.text('LN-998877'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

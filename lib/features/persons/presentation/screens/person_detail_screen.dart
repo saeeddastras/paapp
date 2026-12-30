@@ -19,6 +19,7 @@ import 'package:paapp/features/persons/presentation/widgets/add_edit_person_entr
 import 'package:paapp/features/persons/presentation/widgets/add_edit_person_sheet_widget.dart';
 import 'package:paapp/features/persons/presentation/widgets/person_entry_card_widget.dart';
 import 'package:paapp/features/persons/presentation/widgets/person_linked_commitments_card_widget.dart';
+import 'package:paapp/features/persons/presentation/widgets/settle_person_sheet_widget.dart';
 import 'package:ui_kit/buttons.dart';
 import 'package:ui_kit/common.dart';
 import 'package:ui_kit/theme/ui_color.dart';
@@ -109,11 +110,88 @@ class PersonDetailScreen extends GetView<PersonDetailController> {
     }
   }
 
+  Future<void> _openSettleSheet(
+    BuildContext context,
+    PersonDetailEntity current, {
+    PersonEntryEntity? existingSettlement,
+    PersonEntryEntity? targetEntry,
+  }) async {
+    if (existingSettlement == null &&
+        targetEntry == null &&
+        current.netBalance == 0) {
+      return;
+    }
+    if (existingSettlement == null &&
+        targetEntry != null &&
+        targetEntry.isItemSettled) {
+      return;
+    }
+
+    PersonEntryEntity? resolvedTarget = targetEntry;
+    if (resolvedTarget == null && existingSettlement?.targetEntryId != null) {
+      for (final e in current.openEntries) {
+        if (e.id == existingSettlement!.targetEntryId) {
+          resolvedTarget = e;
+          break;
+        }
+      }
+    }
+
+    final payload = await showSettlePersonSheet(
+      context: context,
+      personName: current.person.name,
+      currentNetBalance: current.netBalance,
+      activeAccounts: controller.activeAccounts.toList(),
+      imageStorageService: controller.imageStorageService,
+      existingEntry: existingSettlement,
+      targetEntry: resolvedTarget,
+    );
+    if (payload == null) return;
+
+    final res = await controller.saveSettlement(
+      existingEntryId: existingSettlement?.id,
+      type: payload.type,
+      amount: payload.amount,
+      title: payload.title,
+      note: payload.note,
+      entryDate: payload.entryDate,
+      trackingCode: payload.trackingCode,
+      existingReceiptPath: existingSettlement?.receiptPath,
+      localReceiptSourcePath: payload.localReceiptSourcePath,
+      removeExistingReceipt: payload.removeExistingReceipt,
+      accountId: payload.accountId,
+      targetEntryId: payload.targetEntryId,
+      closePeriodAfterSettle: payload.closePeriodAfterSettle,
+    );
+    switch (res) {
+      case Success():
+        UiSnackBar.showSuccess(
+          existingSettlement == null
+              ? AppStrings.personSettleSuccess
+              : 'تسویه با موفقیت ویرایش شد',
+        );
+      case Err(:final failure):
+        UiSnackBar.showFailure(failure.message);
+    }
+  }
+
   Future<void> _openEntrySheet(
     BuildContext context, {
     required PersonEntryType initialType,
     PersonEntryEntity? existingEntry,
   }) async {
+    if (existingEntry != null && existingEntry.type.isSettlement) {
+      final current = controller.detail.value;
+      if (current != null) {
+        await _openSettleSheet(
+          context,
+          current,
+          existingSettlement: existingEntry,
+        );
+      }
+      return;
+    }
+
     final payload = await showAddEditPersonEntrySheet(
       context: context,
       initialType: initialType,
@@ -213,7 +291,8 @@ class PersonDetailScreen extends GetView<PersonDetailController> {
             const UiSpace.vertical(space: Space.s10),
             UiTextField(
               controller: noteController,
-              hint: '${AppStrings.personClosePeriodNoteLabel} ${AppStrings.optional}',
+              hint:
+                  '${AppStrings.personClosePeriodNoteLabel} ${AppStrings.optional}',
             ),
           ],
         ),
@@ -389,12 +468,15 @@ class PersonDetailScreen extends GetView<PersonDetailController> {
           ],
         ),
         bottomNavigationBar: Obx(() {
-          if (controller.detail.value == null) {
+          final current = controller.detail.value;
+          if (current == null) {
             return const SizedBox.shrink();
           }
           return _BottomLedgerActionsBar(
+            netBalance: current.netBalance,
             isSubmitting: controller.isSubmitting.value,
             onAction: (type) => _openEntrySheet(context, initialType: type),
+            onSettle: () => _openSettleSheet(context, current),
           );
         }),
         body: UiContentArea(
@@ -415,6 +497,8 @@ class PersonDetailScreen extends GetView<PersonDetailController> {
                 ),
               );
             }
+
+            final filteredEntries = controller.filteredOpenEntries(current);
 
             return RefreshIndicator(
               onRefresh: controller.loadDetail,
@@ -437,6 +521,9 @@ class PersonDetailScreen extends GetView<PersonDetailController> {
                     onCopyIban: current.person.iban == null
                         ? null
                         : () => _copyValue(current.person.iban!, 'شماره شبا'),
+                    onSettle: current.netBalance != 0
+                        ? () => _openSettleSheet(context, current)
+                        : null,
                     onExport: () => _openExportChooser(context),
                     onClosePeriod: current.canCloseSettlement
                         ? () => _confirmClosePeriod(context)
@@ -468,60 +555,169 @@ class PersonDetailScreen extends GetView<PersonDetailController> {
                   Row(
                     children: [
                       Expanded(
-                        child: UiText.t4(
+                        child: UiText.t3(
                           text: AppStrings.personOpenEntriesTitle,
                           color: ContentColor.first,
                         ),
                       ),
-                      UiText.caption(
-                        text:
-                            '${JalaliDateUtils.toPersianDigits('${current.openEntries.length}')} مورد',
-                        color: ContentColor.second,
-                      ),
-                    ],
-                  ),
-                  const UiSpace.vertical(space: Space.s8),
-                  if (current.openEntries.isEmpty)
-                    UiCard.medium(
-                      child: Padding(
-                        padding: const EdgeInsetsDirectional.all(14),
-                        child: UiText.t6(
-                          text: AppStrings.personNoOpenEntries,
+                      Container(
+                        padding: const EdgeInsetsDirectional.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: BgColor.second,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: BorderColor.divider),
+                        ),
+                        child: UiText.caption(
+                          text:
+                              '${JalaliDateUtils.toPersianDigits('${filteredEntries.length}')} مورد',
                           color: ContentColor.second,
                         ),
                       ),
+                    ],
+                  ),
+                  if (current.openEntries.length > 1) ...[
+                    const UiSpace.vertical(space: Space.s10),
+                    SizedBox(
+                      height: 36,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        children: [
+                          _EntryFilterChip(
+                            label:
+                                '${AppStrings.filterAll} (${JalaliDateUtils.toPersianDigits('${current.openEntries.length}')})',
+                            selected: controller.entryFilter.value == 'ALL',
+                            onTap: () => controller.setEntryFilter('ALL'),
+                          ),
+                          const UiSpace.horizontal(space: Space.s6),
+                          _EntryFilterChip(
+                            label:
+                                'بدهی‌ها (${JalaliDateUtils.toPersianDigits('${current.openEntries.where((e) => e.type == PersonEntryType.debtIncrease).length}')})',
+                            selected: controller.entryFilter.value == 'DEBT',
+                            onTap: () => controller.setEntryFilter('DEBT'),
+                          ),
+                          const UiSpace.horizontal(space: Space.s6),
+                          _EntryFilterChip(
+                            label:
+                                'بستانکاری‌ها (${JalaliDateUtils.toPersianDigits('${current.openEntries.where((e) => e.type == PersonEntryType.creditIncrease).length}')})',
+                            selected: controller.entryFilter.value == 'CREDIT',
+                            onTap: () => controller.setEntryFilter('CREDIT'),
+                          ),
+                          const UiSpace.horizontal(space: Space.s6),
+                          _EntryFilterChip(
+                            label:
+                                'تسویه‌ها (${JalaliDateUtils.toPersianDigits('${current.openEntries.where((e) => e.type.isSettlement).length}')})',
+                            selected:
+                                controller.entryFilter.value == 'SETTLEMENT',
+                            onTap: () =>
+                                controller.setEntryFilter('SETTLEMENT'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  const UiSpace.vertical(space: Space.s10),
+                  if (current.openEntries.isEmpty)
+                    UiCard.medium(
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.inbox_outlined,
+                            size: 20,
+                            color: IconColor.third,
+                          ),
+                          const UiSpace.horizontal(space: Space.s8),
+                          Expanded(
+                            child: UiText.t6(
+                              text: AppStrings.personNoOpenEntries,
+                              color: ContentColor.second,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else if (filteredEntries.isEmpty)
+                    UiCard.medium(
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.filter_list_off_rounded,
+                            size: 20,
+                            color: IconColor.third,
+                          ),
+                          const UiSpace.horizontal(space: Space.s8),
+                          Expanded(
+                            child: UiText.t6(
+                              text: AppStrings.noFilteredResults,
+                              color: ContentColor.second,
+                            ),
+                          ),
+                        ],
+                      ),
                     )
                   else
-                    for (final entry in current.openEntries) ...[
-                      Obx(() {
-                        final id = entry.id ?? -1;
-                        final expanded =
-                            !controller.expandedEntryItemIds.contains(id);
-                        return PersonEntryCardWidget(
-                          entry: entry,
-                          formatAmount: controller.formatAmount,
-                          imageStorageService: controller.imageStorageService,
-                          itemsExpanded: expanded,
-                          onToggleItems: entry.hasItems && entry.id != null
-                              ? () => controller.toggleEntryItemsExpanded(
-                                    entry.id!,
-                                  )
-                              : null,
-                          onEdit: () => _openEntrySheet(
-                            context,
-                            initialType: entry.type,
-                            existingEntry: entry,
-                          ),
-                          onDelete: () => _confirmDeleteEntry(context, entry),
-                        );
-                      }),
+                    for (final entry in filteredEntries) ...[
+                      PersonEntryCardWidget(
+                        entry: entry,
+                        formatAmount: controller.formatAmount,
+                        imageStorageService: controller.imageStorageService,
+                        linkedAccountName: entry.linkedAccountId == null
+                            ? null
+                            : controller.accountNameById(
+                                entry.linkedAccountId,
+                              ),
+                        targetEntryTitle: entry.targetEntryId == null
+                            ? null
+                            : current.openEntries
+                                .where((c) => c.id == entry.targetEntryId)
+                                .map((c) => c.title)
+                                .firstOrNull,
+                        onSettleItem: !entry.type.isSettlement &&
+                                !entry.isItemSettled
+                            ? () => _openSettleSheet(
+                                  context,
+                                  current,
+                                  targetEntry: entry,
+                                )
+                            : null,
+                        onEdit: () => _openEntrySheet(
+                          context,
+                          initialType: entry.type,
+                          existingEntry: entry,
+                        ),
+                        onDelete: () => _confirmDeleteEntry(context, entry),
+                      ),
                       const UiSpace.vertical(space: Space.s8),
                     ],
                   if (current.closedPeriods.isNotEmpty) ...[
                     const UiSpace.vertical(space: Space.s12),
-                    UiText.t4(
-                      text: AppStrings.personClosedPeriodsTitle,
-                      color: ContentColor.first,
+                    Row(
+                      children: [
+                        Expanded(
+                          child: UiText.t3(
+                            text: AppStrings.personClosedPeriodsTitle,
+                            color: ContentColor.first,
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsetsDirectional.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: BgColor.second,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: BorderColor.divider),
+                          ),
+                          child: UiText.caption(
+                            text:
+                                '${JalaliDateUtils.toPersianDigits('${current.closedPeriods.length}')} دوره',
+                            color: ContentColor.second,
+                          ),
+                        ),
+                      ],
                     ),
                     const UiSpace.vertical(space: Space.s8),
                     for (var idx = 0;
@@ -550,12 +746,45 @@ class PersonDetailScreen extends GetView<PersonDetailController> {
   }
 }
 
+class _EntryFilterChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _EntryFilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ChoiceChip(
+      showCheckmark: false,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      label: UiText.caption(
+        text: label,
+        color: selected ? ContentColor.onPrimary : ContentColor.first,
+      ),
+      selected: selected,
+      selectedColor: BgColor.primary,
+      backgroundColor: BgColor.second,
+      side: BorderSide(
+        color: selected ? BorderColor.primary : BorderColor.divider,
+      ),
+      onSelected: (_) => onTap(),
+    );
+  }
+}
+
 class _PersonProfileHeaderCard extends StatelessWidget {
   final PersonDetailEntity detail;
   final String Function(int amount) formatAmount;
   final VoidCallback? onCopyPhone;
   final VoidCallback? onCopyCard;
   final VoidCallback? onCopyIban;
+  final VoidCallback? onSettle;
   final VoidCallback onExport;
   final VoidCallback? onClosePeriod;
 
@@ -565,6 +794,7 @@ class _PersonProfileHeaderCard extends StatelessWidget {
     required this.onCopyPhone,
     required this.onCopyCard,
     required this.onCopyIban,
+    required this.onSettle,
     required this.onExport,
     required this.onClosePeriod,
   });
@@ -592,52 +822,55 @@ class _PersonProfileHeaderCard extends StatelessWidget {
             : AppStrings.personStatusSettled;
 
     return UiCard.medium(
+      zeroPadding: true,
       child: Padding(
-        padding: const EdgeInsetsDirectional.all(14),
+        padding: const EdgeInsetsDirectional.all(11),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // 1) Compact Identity & Status Row
             Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Container(
-                  width: 46,
-                  height: 46,
+                  width: 36,
+                  height: 36,
                   decoration: BoxDecoration(
                     color: netBg,
-                    shape: BoxShape.circle,
+                    borderRadius: BorderRadius.circular(10),
                   ),
                   alignment: Alignment.center,
-                  child: UiText.t2(
+                  child: UiText.t4(
                     text: person.name.trim().isEmpty
                         ? '؟'
                         : person.name.trim().substring(0, 1),
                     color: netColor,
                   ),
                 ),
-                const UiSpace.horizontal(space: Space.s10),
+                const UiSpace.horizontal(space: Space.s8),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      UiText.t2(
+                      UiText.t4(
                         text: person.name,
                         color: ContentColor.first,
-                        maxLines: 2,
+                        maxLines: 1,
                         textOverflow: TextOverflow.ellipsis,
                       ),
-                      const UiSpace.vertical(space: Space.s4),
+                      const UiSpace.vertical(space: Space.s2),
                       Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
+                        spacing: 4,
+                        runSpacing: 2,
                         children: [
                           Container(
                             padding: const EdgeInsetsDirectional.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
+                              horizontal: 6,
+                              vertical: 1.5,
                             ),
                             decoration: BoxDecoration(
                               color: BgColor.third,
-                              borderRadius: BorderRadius.circular(8),
+                              borderRadius: BorderRadius.circular(6),
                             ),
                             child: UiText.tiny(
                               text: person.group.label,
@@ -647,12 +880,12 @@ class _PersonProfileHeaderCard extends StatelessWidget {
                           if (!person.includeInNetWorth)
                             Container(
                               padding: const EdgeInsetsDirectional.symmetric(
-                                horizontal: 8,
-                                vertical: 2,
+                                horizontal: 6,
+                                vertical: 1.5,
                               ),
                               decoration: BoxDecoration(
                                 color: BgColor.warningLight,
-                                borderRadius: BorderRadius.circular(8),
+                                borderRadius: BorderRadius.circular(6),
                               ),
                               child: UiText.tiny(
                                 text: AppStrings.personProfileExcludedHint,
@@ -664,15 +897,156 @@ class _PersonProfileHeaderCard extends StatelessWidget {
                     ],
                   ),
                 ),
+                const UiSpace.horizontal(space: Space.s6),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 100),
+                  child: Container(
+                    padding: const EdgeInsetsDirectional.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: netBg,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: UiText.tiny(
+                        text: netLabel,
+                        color: netColor,
+                        maxLines: 1,
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
+
+            // 2) Compact Single-Row Net Balance Strip
+            const UiSpace.vertical(space: Space.s8),
+            Container(
+              padding: const EdgeInsetsDirectional.symmetric(
+                horizontal: 10,
+                vertical: 7,
+              ),
+              decoration: BoxDecoration(
+                color: netBg.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    isReceivable
+                        ? Icons.trending_up_rounded
+                        : isDebt
+                            ? Icons.trending_down_rounded
+                            : Icons.verified_outlined,
+                    size: 16,
+                    color: netColor,
+                  ),
+                  const UiSpace.horizontal(space: Space.s6),
+                  Expanded(
+                    flex: 4,
+                    child: Wrap(
+                      spacing: 5,
+                      runSpacing: 2,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        UiText.tiny(
+                          text: 'مانده خالص',
+                          color: ContentColor.second,
+                        ),
+                        if (detail.openEntries.isNotEmpty)
+                          Container(
+                            padding: const EdgeInsetsDirectional.symmetric(
+                              horizontal: 5,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: BgColor.second,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: UiText.tiny(
+                              text:
+                                  '${JalaliDateUtils.toPersianDigits('${detail.openEntries.length}')} ردیف',
+                              color: ContentColor.second,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const UiSpace.horizontal(space: Space.s6),
+                  Flexible(
+                    flex: 5,
+                    child: Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: UiText.t2(
+                          text: formatAmount(net.abs()),
+                          color: netColor,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // 3) Compact 2-Column Debt/Credit Summary
+            if (detail.openEntries.isNotEmpty) ...[
+              const UiSpace.vertical(space: Space.s6),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _DetailMetricBox(
+                        icon: Icons.arrow_downward_rounded,
+                        iconColor: IconColor.danger,
+                        bgColor: BgColor.dangerLight,
+                        label: 'بدهی‌ها',
+                        value: formatAmount(detail.openDebtIncreasesTotal),
+                        valueColor: ContentColor.danger,
+                      ),
+                    ),
+                    const UiSpace.horizontal(space: Space.s6),
+                    Expanded(
+                      child: _DetailMetricBox(
+                        icon: Icons.arrow_upward_rounded,
+                        iconColor: IconColor.success,
+                        bgColor: BgColor.successLight,
+                        label: 'بستانکاری‌ها',
+                        value: formatAmount(detail.openCreditIncreasesTotal),
+                        valueColor: ContentColor.success,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (detail.openSettlementsTotal > 0) ...[
+                const UiSpace.vertical(space: Space.s6),
+                _DetailMetricBox(
+                  icon: Icons.task_alt_rounded,
+                  iconColor: IconColor.primary,
+                  bgColor: BgColor.primaryLight,
+                  label: 'تسویه‌های ثبت‌شده',
+                  value: formatAmount(detail.openSettlementsTotal),
+                  valueColor: ContentColor.primary,
+                  horizontal: true,
+                ),
+              ],
+            ],
+
+            // 4) Compact Contact Chips
             if (onCopyPhone != null ||
                 onCopyCard != null ||
                 onCopyIban != null) ...[
-              const UiSpace.vertical(space: Space.s10),
+              const UiSpace.vertical(space: Space.s6),
               Wrap(
-                spacing: 6,
-                runSpacing: 6,
+                spacing: 5,
+                runSpacing: 4,
                 children: [
                   if (onCopyPhone != null)
                     _CopyChip(
@@ -697,78 +1071,152 @@ class _PersonProfileHeaderCard extends StatelessWidget {
                 ],
               ),
             ],
-            const UiSpace.vertical(space: Space.s12),
-            Container(
-              padding: const EdgeInsetsDirectional.all(12),
-              decoration: BoxDecoration(
-                color: netBg,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  UiText.caption(text: netLabel, color: netColor),
-                  const UiSpace.vertical(space: Space.s4),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: AlignmentDirectional.centerStart,
-                      child: UiText.t2(
-                        text: formatAmount(net.abs()),
-                        color: netColor,
-                      ),
+
+            // 5) Slim Aligned Header Actions Row (height: 36)
+            const UiSpace.vertical(space: Space.s8),
+            Row(
+              children: [
+                if (onSettle != null) ...[
+                  Expanded(
+                    child: _LedgerActionButton(
+                      height: 36,
+                      label: isDebt
+                          ? AppStrings.personSettleDebtAction
+                          : AppStrings.personSettleReceivableAction,
+                      icon: Icons.task_alt_rounded,
+                      bgColor: isDebt ? BgColor.primary : BgColor.success,
+                      fgColor: isDebt
+                          ? ContentColor.onPrimary
+                          : ContentColor.onSuccess,
+                      onPressed: onSettle,
                     ),
                   ),
-                  if (detail.openEntries.isNotEmpty) ...[
-                    const UiSpace.vertical(space: Space.s6),
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 4,
-                      children: [
-                        UiText.tiny(
-                          text:
-                              'افزایش طلب / پرداخت: ${formatAmount(detail.openCreditsTotal)}',
-                          color: ContentColor.second,
-                        ),
-                        UiText.tiny(
-                          text:
-                              'بدهی / دریافت: ${formatAmount(detail.openDebtsTotal)}',
-                          color: ContentColor.second,
-                        ),
-                      ],
+                  const UiSpace.horizontal(space: Space.s6),
+                  _LedgerActionButton(
+                    height: 36,
+                    label: 'صورت‌حساب',
+                    icon: Icons.ios_share_rounded,
+                    bgColor: BgColor.primaryLight,
+                    fgColor: ContentColor.primary,
+                    onPressed: onExport,
+                  ),
+                ] else if (onClosePeriod != null) ...[
+                  Expanded(
+                    child: _LedgerActionButton(
+                      height: 36,
+                      label: AppStrings.personClosePeriodAction,
+                      icon: Icons.lock_clock_outlined,
+                      bgColor: BgColor.primary,
+                      fgColor: ContentColor.onPrimary,
+                      onPressed: onClosePeriod,
                     ),
-                  ],
-                ],
-              ),
+                  ),
+                  const UiSpace.horizontal(space: Space.s6),
+                  _LedgerActionButton(
+                    height: 36,
+                    label: 'صورت‌حساب',
+                    icon: Icons.ios_share_rounded,
+                    bgColor: BgColor.primaryLight,
+                    fgColor: ContentColor.primary,
+                    onPressed: onExport,
+                  ),
+                ] else
+                  Expanded(
+                    child: _LedgerActionButton(
+                      height: 36,
+                      label: AppStrings.personExportStatementAction,
+                      icon: Icons.ios_share_rounded,
+                      bgColor: BgColor.primaryLight,
+                      fgColor: ContentColor.primary,
+                      onPressed: onExport,
+                    ),
+                  ),
+              ],
             ),
-            const UiSpace.vertical(space: Space.s10),
-            UiOutlinedButton.icon(
-              size: UiSize.small,
-              expanded: true,
-              icon: const Icon(Icons.ios_share_rounded, size: 17),
-              label: UiText.caption(
-                text: AppStrings.personExportStatementAction,
-                color: ContentColor.primary,
-              ),
-              onPressed: onExport,
-            ),
-            if (onClosePeriod != null) ...[
-              const UiSpace.vertical(space: Space.s8),
-              UiFilledButton.icon(
-                size: UiSize.small,
-                expanded: true,
-                icon: const Icon(Icons.lock_clock_outlined, size: 17),
-                label: UiText.caption(
-                  text: AppStrings.personClosePeriodAction,
-                  color: ContentColor.onPrimary,
-                ),
-                onPressed: onClosePeriod,
-              ),
-            ],
           ],
         ),
       ),
+    );
+  }
+}
+
+class _DetailMetricBox extends StatelessWidget {
+  final IconData icon;
+  final Color iconColor;
+  final Color? bgColor;
+  final String label;
+  final String value;
+  final Color valueColor;
+  final bool horizontal;
+
+  const _DetailMetricBox({
+    required this.icon,
+    required this.iconColor,
+    this.bgColor,
+    required this.label,
+    required this.value,
+    required this.valueColor,
+    this.horizontal = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsetsDirectional.symmetric(
+        horizontal: 8,
+        vertical: horizontal ? 5 : 6,
+      ),
+      decoration: BoxDecoration(
+        color: bgColor ?? BgColor.third,
+        borderRadius: BorderRadius.circular(9),
+      ),
+      child: horizontal
+          ? Row(
+              children: [
+                Icon(icon, size: 15, color: iconColor),
+                const UiSpace.horizontal(space: Space.s6),
+                Expanded(
+                  child: UiText.tiny(
+                    text: label,
+                    color: ContentColor.second,
+                    maxLines: 1,
+                    textOverflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const UiSpace.horizontal(space: Space.s8),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: UiText.t5(text: value, color: valueColor),
+                  ),
+                ),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(icon, size: 14, color: iconColor),
+                    const UiSpace.horizontal(space: Space.s4),
+                    Expanded(
+                      child: UiText.tiny(
+                        text: label,
+                        color: ContentColor.second,
+                        maxLines: 1,
+                        textOverflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+                const UiSpace.vertical(space: Space.s4),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: UiText.t4(text: value, color: valueColor),
+                ),
+              ],
+            ),
     );
   }
 }
@@ -791,18 +1239,17 @@ class _CopyChip extends StatelessWidget {
       borderRadius: BorderRadius.circular(10),
       child: Container(
         padding: const EdgeInsetsDirectional.symmetric(
-          horizontal: 8,
-          vertical: 5,
+          horizontal: 6,
+          vertical: 3,
         ),
         decoration: BoxDecoration(
           color: BgColor.third,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: BorderColor.first),
+          borderRadius: BorderRadius.circular(8),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 14, color: IconColor.primary),
+            Icon(icon, size: 12, color: IconColor.primary),
             const UiSpace.horizontal(space: Space.s4),
             Flexible(
               child: UiText.tiny(
@@ -840,84 +1287,111 @@ class _ClosedPeriodCard extends StatelessWidget {
       final isExpanded = controller.expandedPeriodIds.contains(checkpoint.id);
       return UiCard.medium(
         color: BgColor.second,
-        child: Padding(
-          padding: const EdgeInsetsDirectional.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              InkWell(
-                onTap: () => controller.togglePeriodExpanded(checkpoint.id),
-                borderRadius: BorderRadius.circular(8),
-                child: Row(
-                  children: [
-                    Icon(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            InkWell(
+              onTap: () => controller.togglePeriodExpanded(checkpoint.id),
+              borderRadius: BorderRadius.circular(10),
+              child: Row(
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: BgColor.successLight,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(
                       Icons.verified_outlined,
-                      size: 20,
+                      size: 18,
                       color: IconColor.success,
                     ),
-                    const UiSpace.horizontal(space: Space.s8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          UiText.t6(
-                            text:
-                                'تسویه ${JalaliDateUtils.formatEpoch(checkpoint.settledAt)}',
-                            color: ContentColor.first,
-                          ),
+                  ),
+                  const UiSpace.horizontal(space: Space.s8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        UiText.t5(
+                          text:
+                              'تسویه ${JalaliDateUtils.formatEpoch(checkpoint.settledAt)}',
+                          color: ContentColor.first,
+                        ),
+                        const UiSpace.vertical(space: Space.s2),
+                        UiText.tiny(
+                          text:
+                              '${JalaliDateUtils.toPersianDigits('${checkpoint.entries.length}')} ردیف • گردش دوره: ${controller.formatAmount(checkpoint.totalCreditTurnover)}',
+                          color: ContentColor.second,
+                        ),
+                        if (checkpoint.note != null &&
+                            checkpoint.note!.isNotEmpty) ...[
+                          const UiSpace.vertical(space: Space.s2),
                           UiText.tiny(
-                            text:
-                                '${JalaliDateUtils.toPersianDigits('${checkpoint.entries.length}')} ردیف • گردش دوره: ${controller.formatAmount(checkpoint.totalCreditTurnover)}',
-                            color: ContentColor.second,
+                            text: checkpoint.note!,
+                            color: ContentColor.third,
+                            maxLines: 2,
                           ),
-                          if (checkpoint.note != null &&
-                              checkpoint.note!.isNotEmpty)
-                            UiText.tiny(
-                              text: checkpoint.note!,
-                              color: ContentColor.third,
-                              maxLines: 2,
-                            ),
                         ],
-                      ),
+                      ],
                     ),
-                    Icon(
-                      isExpanded
-                          ? Icons.expand_less_rounded
-                          : Icons.expand_more_rounded,
-                      color: IconColor.second,
-                    ),
-                  ],
+                  ),
+                  Icon(
+                    isExpanded
+                        ? Icons.expand_less_rounded
+                        : Icons.expand_more_rounded,
+                    color: IconColor.second,
+                  ),
+                ],
+              ),
+            ),
+            if (isExpanded) ...[
+              const UiSpace.vertical(space: Space.s10),
+              Container(height: 1, color: BorderColor.divider),
+              const UiSpace.vertical(space: Space.s6),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: UiOutlinedButton.icon(
+                  size: UiSize.small,
+                  fitContent: true,
+                  borderColor: BorderColor.warning,
+                  foregroundColor: ContentColor.warning,
+                  icon: Icon(
+                    Icons.lock_open_rounded,
+                    size: 15,
+                    color: IconColor.warning,
+                  ),
+                  label: UiText.caption(
+                    text: isLatest
+                        ? AppStrings.personReopenPeriodAction
+                        : '${AppStrings.personReopenPeriodAction} (آبشاری)',
+                    color: ContentColor.warning,
+                  ),
+                  onPressed: onReopen,
                 ),
               ),
-              if (isExpanded) ...[
-                const UiSpace.vertical(space: Space.s8),
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: UiTextButton(
-                    size: UiSize.small,
-                    fitContent: true,
-                    onPressed: onReopen,
-                    child: UiText.caption(
-                      text: isLatest
-                          ? AppStrings.personReopenPeriodAction
-                          : '${AppStrings.personReopenPeriodAction} (آبشاری)',
-                      color: ContentColor.warning,
-                    ),
-                  ),
+              const UiSpace.vertical(space: Space.s8),
+              for (final entry in checkpoint.entries) ...[
+                PersonEntryCardWidget(
+                  entry: entry,
+                  formatAmount: controller.formatAmount,
+                  imageStorageService: controller.imageStorageService,
+                  linkedAccountName: entry.linkedAccountId == null
+                      ? null
+                      : controller.accountNameById(entry.linkedAccountId),
+                  targetEntryTitle: entry.targetEntryId == null
+                      ? null
+                      : checkpoint.entries
+                          .where((e) => e.id == entry.targetEntryId)
+                          .map((e) => e.title)
+                          .firstOrNull,
+                  readOnly: true,
                 ),
-                const UiSpace.vertical(space: Space.s4),
-                for (final entry in checkpoint.entries) ...[
-                  PersonEntryCardWidget(
-                    entry: entry,
-                    formatAmount: controller.formatAmount,
-                    imageStorageService: controller.imageStorageService,
-                    readOnly: true,
-                  ),
-                  const UiSpace.vertical(space: Space.s6),
-                ],
+                const UiSpace.vertical(space: Space.s8),
               ],
             ],
-          ),
+          ],
         ),
       );
     });
@@ -925,16 +1399,23 @@ class _ClosedPeriodCard extends StatelessWidget {
 }
 
 class _BottomLedgerActionsBar extends StatelessWidget {
+  final int netBalance;
   final bool isSubmitting;
   final ValueChanged<PersonEntryType> onAction;
+  final VoidCallback onSettle;
 
   const _BottomLedgerActionsBar({
+    required this.netBalance,
     required this.isSubmitting,
     required this.onAction,
+    required this.onSettle,
   });
 
   @override
   Widget build(BuildContext context) {
+    final canSettle = netBalance != 0;
+    final isDebt = netBalance < 0;
+
     return Container(
       decoration: BoxDecoration(
         color: BgColor.bar,
@@ -943,64 +1424,49 @@ class _BottomLedgerActionsBar extends StatelessWidget {
       padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 12, 10),
       child: SafeArea(
         top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+        child: Row(
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: _LedgerActionButton(
-                    label: PersonEntryType.debtIncrease.label,
-                    icon: Icons.arrow_downward_rounded,
-                    bgColor: BgColor.dangerLight,
-                    fgColor: ContentColor.danger,
-                    onPressed: isSubmitting
-                        ? null
-                        : () => onAction(PersonEntryType.debtIncrease),
-                  ),
-                ),
-                const UiSpace.horizontal(space: Space.s8),
-                Expanded(
-                  child: _LedgerActionButton(
-                    label: PersonEntryType.creditIncrease.label,
-                    icon: Icons.arrow_upward_rounded,
-                    bgColor: BgColor.successLight,
-                    fgColor: ContentColor.success,
-                    onPressed: isSubmitting
-                        ? null
-                        : () => onAction(PersonEntryType.creditIncrease),
-                  ),
-                ),
-              ],
+            Expanded(
+              child: _LedgerActionButton(
+                label: PersonEntryType.debtIncrease.label,
+                icon: Icons.arrow_downward_rounded,
+                bgColor: BgColor.dangerLight,
+                fgColor: ContentColor.danger,
+                borderColor: BorderColor.danger,
+                onPressed: isSubmitting
+                    ? null
+                    : () => onAction(PersonEntryType.debtIncrease),
+              ),
             ),
-            const UiSpace.vertical(space: Space.s6),
-            Row(
-              children: [
-                Expanded(
-                  child: _LedgerActionButton(
-                    label: PersonEntryType.paymentMade.label,
-                    icon: Icons.outbound_outlined,
-                    bgColor: BgColor.primaryLight,
-                    fgColor: ContentColor.primary,
-                    onPressed: isSubmitting
-                        ? null
-                        : () => onAction(PersonEntryType.paymentMade),
-                  ),
-                ),
-                const UiSpace.horizontal(space: Space.s8),
-                Expanded(
-                  child: _LedgerActionButton(
-                    label: PersonEntryType.paymentReceived.label,
-                    icon: Icons.move_to_inbox_outlined,
-                    bgColor: BgColor.warningLight,
-                    fgColor: ContentColor.warning,
-                    onPressed: isSubmitting
-                        ? null
-                        : () => onAction(PersonEntryType.paymentReceived),
-                  ),
-                ),
-              ],
+            const UiSpace.horizontal(space: Space.s8),
+            Expanded(
+              child: _LedgerActionButton(
+                label: PersonEntryType.creditIncrease.label,
+                icon: Icons.arrow_upward_rounded,
+                bgColor: BgColor.successLight,
+                fgColor: ContentColor.success,
+                borderColor: BorderColor.success,
+                onPressed: isSubmitting
+                    ? null
+                    : () => onAction(PersonEntryType.creditIncrease),
+              ),
             ),
+            if (canSettle) ...[
+              const UiSpace.horizontal(space: Space.s8),
+              Expanded(
+                child: _LedgerActionButton(
+                  label: isDebt
+                      ? AppStrings.personSettleDebtAction
+                      : AppStrings.personSettleReceivableAction,
+                  icon: Icons.task_alt_rounded,
+                  bgColor: isDebt ? BgColor.primary : BgColor.success,
+                  fgColor: isDebt
+                      ? ContentColor.onPrimary
+                      : ContentColor.onSuccess,
+                  onPressed: isSubmitting ? null : onSettle,
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -1013,6 +1479,8 @@ class _LedgerActionButton extends StatelessWidget {
   final IconData icon;
   final Color bgColor;
   final Color fgColor;
+  final Color? borderColor;
+  final double height;
   final VoidCallback? onPressed;
 
   const _LedgerActionButton({
@@ -1020,6 +1488,8 @@ class _LedgerActionButton extends StatelessWidget {
     required this.icon,
     required this.bgColor,
     required this.fgColor,
+    this.borderColor,
+    this.height = 44,
     required this.onPressed,
   });
 
@@ -1027,29 +1497,34 @@ class _LedgerActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: bgColor,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(12),
       child: InkWell(
         onTap: onPressed,
-        borderRadius: BorderRadius.circular(10),
-        child: Padding(
-          padding: const EdgeInsetsDirectional.symmetric(
-            horizontal: 8,
-            vertical: 9,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          height: height,
+          padding: const EdgeInsetsDirectional.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: borderColor != null
+                ? Border.all(color: borderColor!.withValues(alpha: 0.35))
+                : null,
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 16, color: fgColor),
-              const UiSpace.horizontal(space: Space.s4),
-              Flexible(
-                child: UiText.caption(
+          alignment: Alignment.center,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 15, color: fgColor),
+                const UiSpace.horizontal(space: Space.s4),
+                UiText.caption(
                   text: label,
                   color: fgColor,
                   maxLines: 1,
-                  textOverflow: TextOverflow.ellipsis,
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

@@ -73,9 +73,14 @@ class InstallmentLocalDataSource {
 
   Future<void> updatePlanMetadataAtomic(
     InstallmentPlan updatedPlan,
-    List<PlanGuarantee> guarantees,
-  ) =>
-      _dao.updatePlanMetadataAtomic(updatedPlan, guarantees);
+    List<PlanGuarantee> guarantees, {
+    Map<int, int> updatedDueDatesByInstallmentId = const {},
+  }) =>
+      _dao.updatePlanMetadataAtomic(
+        updatedPlan,
+        guarantees,
+        updatedDueDatesByInstallmentId,
+      );
 
   Future<void> batchUpdateSayadiIdsAtomic(
     int planId,

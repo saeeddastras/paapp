@@ -40,6 +40,7 @@ extension PersonEntryMapper on PersonEntry {
   PersonEntryEntity toEntity({
     List<PersonEntryItemEntity> items = const [],
     int? linkedAccountId,
+    int settledAmount = 0,
   }) =>
       PersonEntryEntity(
         id: id,
@@ -55,6 +56,8 @@ extension PersonEntryMapper on PersonEntry {
         linkedAccountTxId: linkedAccountTxId,
         linkedAccountId: linkedAccountId,
         settlementId: settlementId,
+        targetEntryId: targetEntryId,
+        settledAmount: settledAmount,
         items: items,
       );
 }

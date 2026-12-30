@@ -89,6 +89,18 @@ class PersonRepositoryImpl implements PersonRepository {
             .add(item.toEntity());
       }
 
+      final settledByTargetId = <int, int>{};
+      for (final row in entryRows) {
+        final targetId = row.targetEntryId;
+        if (targetId == null) continue;
+        if (!PersonEntryType.fromCode(row.type).isSettlement) continue;
+        settledByTargetId.update(
+          targetId,
+          (prev) => prev + row.amount,
+          ifAbsent: () => row.amount,
+        );
+      }
+
       final openEntries = <PersonEntryEntity>[];
       final closedByCheckpoint = <int, List<PersonEntryEntity>>{};
       var netBalance = 0;
@@ -107,6 +119,7 @@ class PersonRepositoryImpl implements PersonRepository {
         final entity = row.toEntity(
           items: items,
           linkedAccountId: linkedAccountId,
+          settledAmount: row.id == null ? 0 : (settledByTargetId[row.id!] ?? 0),
         );
         if (entity.settlementId == null) {
           openEntries.add(entity);
@@ -300,6 +313,7 @@ class PersonRepositoryImpl implements PersonRepository {
           dueDate: params.dueDate,
           trackingCode: params.trackingCode,
           receiptPath: params.receiptPath,
+          targetEntryId: params.targetEntryId,
         ),
         items: params.items
             .map(

@@ -48,8 +48,8 @@ class AppBottomNavigationBarWidget extends StatelessWidget {
         border: Border(top: BorderSide(color: BorderColor.divider, width: 1)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 12,
+            color: BgColor.alwaysBlack.withValues(alpha: 0.04),
+            blurRadius: 10,
             offset: const Offset(0, -2),
           ),
         ],

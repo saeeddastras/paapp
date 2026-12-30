@@ -113,6 +113,7 @@ class BillReminderSchedulerImpl implements BillReminderScheduler {
           id >= _occurrenceNotificationBaseId &&
           id < _maxBillNotificationIdExclusive,
       reminders: payloads,
+      scope: 'bills',
     );
   }
 }

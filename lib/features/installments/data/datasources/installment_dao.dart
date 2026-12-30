@@ -248,6 +248,7 @@ abstract class InstallmentDao {
   Future<void> updatePlanMetadataAtomic(
     InstallmentPlan updatedPlan,
     List<PlanGuarantee> guarantees,
+    Map<int, int> updatedDueDatesByInstallmentId,
   ) async {
     await updatePlan(updatedPlan);
     final planId = updatedPlan.id;
@@ -255,6 +256,63 @@ abstract class InstallmentDao {
       await deleteGuaranteesByPlan(planId);
       if (guarantees.isNotEmpty) {
         await insertGuarantees(guarantees);
+      }
+      if (updatedDueDatesByInstallmentId.isNotEmpty) {
+        final rows = await getInstallmentsByPlan(planId);
+        final toUpdate = <Installment>[];
+        for (final row in rows) {
+          final id = row.id;
+          if (id == null || !updatedDueDatesByInstallmentId.containsKey(id)) {
+            continue;
+          }
+          // Safety invariant: never shift already-settled installments.
+          if ((row.paidAmount + row.waivedAmount) >= row.amount) {
+            continue;
+          }
+          final nextDueDate = updatedDueDatesByInstallmentId[id]!;
+          if (row.dueDate != nextDueDate) {
+            toUpdate.add(
+              Installment(
+                id: row.id,
+                planId: row.planId,
+                installmentNumber: row.installmentNumber,
+                amount: row.amount,
+                paidAmount: row.paidAmount,
+                waivedAmount: row.waivedAmount,
+                dueDate: nextDueDate,
+                chequeSayadiId: row.chequeSayadiId,
+                note: row.note,
+              ),
+            );
+          }
+          final linkedCheques = await getChequesByInstallment(id);
+          for (final ch in linkedCheques) {
+            if (ch.status == 'PENDING' && ch.dueDate != nextDueDate) {
+              await updateCheque(
+                Cheque(
+                  id: ch.id,
+                  type: ch.type,
+                  sayadiId: ch.sayadiId,
+                  amount: ch.amount,
+                  dueDate: nextDueDate,
+                  bankName: ch.bankName,
+                  accountId: ch.accountId,
+                  personId: ch.personId,
+                  installmentId: ch.installmentId,
+                  billOccurrenceId: ch.billOccurrenceId,
+                  status: ch.status,
+                  isSayadRegistered: ch.isSayadRegistered,
+                  linkedAccountTxId: ch.linkedAccountTxId,
+                  receiptPath: ch.receiptPath,
+                  note: ch.note,
+                ),
+              );
+            }
+          }
+        }
+        if (toUpdate.isNotEmpty) {
+          await updateInstallments(toUpdate);
+        }
       }
       await _refreshPlanCompletion(planId);
     }

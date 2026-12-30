@@ -90,6 +90,7 @@ class UpdateInstallmentPlanParams {
   final double? penaltyRate;
   final List<int> reminderDays;
   final String? note;
+  final int? rescheduleFirstOpenDueDateEpoch;
 
   const UpdateInstallmentPlanParams({
     required this.planId,
@@ -112,6 +113,7 @@ class UpdateInstallmentPlanParams {
     this.penaltyRate,
     this.reminderDays = const [3, 1, 0],
     this.note,
+    this.rescheduleFirstOpenDueDateEpoch,
   });
 }
 

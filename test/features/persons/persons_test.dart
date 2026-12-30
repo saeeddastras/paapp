@@ -5,13 +5,20 @@ import 'package:get/get.dart';
 import 'package:paapp/core/result/result.dart';
 import 'package:paapp/core/services/image_storage_service.dart';
 import 'package:paapp/core/services/notification_service.dart';
+import 'package:paapp/core/services/theme_service.dart';
 import 'package:paapp/core/utils/jalali_date_utils.dart';
 import 'package:paapp/features/accounts/data/datasources/account_local_datasource.dart';
 import 'package:paapp/features/accounts/data/models/account.dart';
 import 'package:paapp/features/accounts/data/models/account_transaction.dart';
+import 'package:paapp/features/accounts/data/repositories/account_repository_impl.dart';
+import 'package:paapp/features/accounts/domain/usecases/create_account_usecase.dart';
+import 'package:paapp/features/accounts/domain/usecases/get_active_accounts_usecase.dart';
+import 'package:paapp/features/accounts/domain/usecases/get_all_accounts_usecase.dart';
+import 'package:paapp/features/accounts/presentation/controllers/accounts_controller.dart';
 import 'package:paapp/features/cheques/data/models/cheque.dart';
 import 'package:paapp/features/dashboard/data/repositories/dashboard_repository_impl.dart';
-import 'package:paapp/features/dashboard/domain/entities/dashboard_summary_entity.dart';
+import 'package:paapp/features/dashboard/domain/usecases/get_dashboard_summary_usecase.dart';
+import 'package:paapp/features/dashboard/presentation/controllers/dashboard_controller.dart';
 import 'package:paapp/features/installments/data/datasources/installment_local_datasource.dart';
 import 'package:paapp/features/installments/data/models/installment.dart';
 import 'package:paapp/features/installments/data/models/installment_payment.dart';
@@ -175,6 +182,7 @@ class _InMemoryPersonDao extends PersonDao {
       receiptPath: entry.receiptPath,
       linkedAccountTxId: entry.linkedAccountTxId,
       settlementId: entry.settlementId,
+      targetEntryId: entry.targetEntryId,
     );
     return id;
   }
@@ -269,6 +277,7 @@ class _InMemoryPersonDao extends PersonDao {
           receiptPath: e.receiptPath,
           linkedAccountTxId: e.linkedAccountTxId,
           settlementId: checkpointId,
+          targetEntryId: e.targetEntryId,
         );
       }
     }
@@ -292,6 +301,7 @@ class _InMemoryPersonDao extends PersonDao {
           receiptPath: e.receiptPath,
           linkedAccountTxId: e.linkedAccountTxId,
           settlementId: null,
+          targetEntryId: e.targetEntryId,
         );
       }
     }
@@ -1091,14 +1101,116 @@ void main() {
     });
 
     test(
-      'Dashboard D_persons deducts only includeInNetWorth net debts due <= monthEnd (or null dueDate)',
+      'PersonEntryType.creatableTypes excludes paymentMade & paymentReceived and uses ثبت بدهی / ثبت بستانکاری',
+      () {
+        expect(
+          PersonEntryType.creatableTypes,
+          const [PersonEntryType.debtIncrease, PersonEntryType.creditIncrease],
+        );
+        expect(PersonEntryType.debtIncrease.label, 'ثبت بدهی');
+        expect(PersonEntryType.creditIncrease.label, 'ثبت بستانکاری');
+        expect(PersonEntryType.paymentMade.label, 'تسویه بدهی');
+        expect(PersonEntryType.paymentReceived.label, 'تسویه طلب');
+        expect(PersonEntryType.paymentMade.isSettlement, isTrue);
+        expect(PersonEntryType.paymentReceived.isSettlement, isTrue);
+        expect(PersonEntryType.debtIncrease.isSettlement, isFalse);
+      },
+    );
+
+    test(
+      'Per-item settlement (targetEntryId) tracks settledAmount/remainingAmount per entry and updates account & net balance immediately',
       () async {
+        final todayEpoch = JalaliDateUtils.epochFromJalali(
+          JalaliDateUtils.todayJalali(),
+        );
+        final pId = (await createPersonUseCase(
+          const CreatePersonParams(name: 'رضا'),
+        ) as Success<int>)
+            .data;
+
+        final itemAId = (await createEntryUseCase(
+          CreatePersonEntryParams(
+            personId: pId,
+            type: PersonEntryType.debtIncrease,
+            amount: 6000000,
+            title: 'بدهی خرید اول',
+            entryDate: todayEpoch,
+          ),
+        ) as Success<int>)
+            .data;
+        final itemBId = (await createEntryUseCase(
+          CreatePersonEntryParams(
+            personId: pId,
+            type: PersonEntryType.debtIncrease,
+            amount: 4000000,
+            title: 'بدهی خرید دوم',
+            entryDate: todayEpoch,
+          ),
+        ) as Success<int>)
+            .data;
+
+        await createEntryUseCase(
+          CreatePersonEntryParams(
+            personId: pId,
+            type: PersonEntryType.paymentMade,
+            amount: 2500000,
+            title: 'تسویه بخشی: بدهی خرید اول',
+            entryDate: todayEpoch,
+            accountId: 1,
+            targetEntryId: itemAId,
+          ),
+        );
+
+        var detail =
+            (await getPersonDetailUseCase(pId) as Success<PersonDetailEntity>)
+                .data;
+        var entryA = detail.openEntries.firstWhere((e) => e.id == itemAId);
+        var entryB = detail.openEntries.firstWhere((e) => e.id == itemBId);
+        expect(entryA.settledAmount, 2500000);
+        expect(entryA.remainingAmount, 3500000);
+        expect(entryA.hasPartialSettlement, isTrue);
+        expect(entryA.isItemSettled, isFalse);
+        expect(entryB.settledAmount, 0);
+        expect(entryB.remainingAmount, 4000000);
+        expect(detail.netBalance, -7500000);
+        expect(store.accounts[1]!.currentBalance, 47500000);
+
+        await createEntryUseCase(
+          CreatePersonEntryParams(
+            personId: pId,
+            type: PersonEntryType.paymentMade,
+            amount: 3500000,
+            title: 'تسویه کامل: بدهی خرید اول',
+            entryDate: todayEpoch,
+            accountId: 1,
+            targetEntryId: itemAId,
+          ),
+        );
+
+        detail =
+            (await getPersonDetailUseCase(pId) as Success<PersonDetailEntity>)
+                .data;
+        entryA = detail.openEntries.firstWhere((e) => e.id == itemAId);
+        expect(entryA.settledAmount, 6000000);
+        expect(entryA.remainingAmount, 0);
+        expect(entryA.isItemSettled, isTrue);
+        expect(detail.netBalance, -4000000);
+        expect(store.accounts[1]!.currentBalance, 44000000);
+      },
+    );
+
+    test(
+      'Registering person debt does NOT deduct from Safe-to-Spend; settling immediately updates net debt, account balance & Safe-to-Spend',
+      () async {
+        Get.testMode = true;
+        addTearDown(Get.reset);
+
         final today = JalaliDateUtils.todayJalali();
         final todayEpoch = JalaliDateUtils.epochFromJalali(today);
         final nextMonth = JalaliDateUtils.addMonthsWithClamping(today, 2);
         final nextMonthEpoch = JalaliDateUtils.epochFromJalali(nextMonth);
 
-        // Person A: includeInNetWorth=true, debt due <= monthEnd (2M) + future debt > monthEnd (5M) => deduct 2M
+        // Person A: debt 2M + future debt 5M = 7M total debt
         final pA = (await createPersonUseCase(
           const CreatePersonParams(name: 'الف', includeInNetWorth: true),
         ) as Success<int>)
@@ -1124,7 +1236,7 @@ void main() {
           ),
         );
 
-        // Person B: includeInNetWorth=false, debt 3M => excluded from D_persons
+        // Person B: includeInNetWorth=false, debt 3M
         final pB = (await createPersonUseCase(
           const CreatePersonParams(name: 'ب', includeInNetWorth: false),
         ) as Success<int>)
@@ -1139,7 +1251,7 @@ void main() {
           ),
         );
 
-        // Person C: includeInNetWorth=true, receivable +4M => positive net, does not cancel A's debt or inflate D_persons
+        // Person C: includeInNetWorth=true, receivable +4M
         final pC = (await createPersonUseCase(
           const CreatePersonParams(name: 'ج', includeInNetWorth: true),
         ) as Success<int>)
@@ -1154,21 +1266,118 @@ void main() {
           ),
         );
 
+        final fakeAccountDs = _FakeAccountLocalDataSource(store);
+        final accountRepo = AccountRepositoryImpl(fakeAccountDs);
         final dashRepo = DashboardRepositoryImpl(
-          accountLocalDataSource: _FakeAccountLocalDataSource(store),
+          accountLocalDataSource: fakeAccountDs,
           installmentLocalDataSource: _EmptyInstallmentLocalDataSource(),
           personLocalDataSource: localDataSource,
         );
 
-        final summaryRes = await dashRepo.getSummary();
-        final summary = (summaryRes as Success<DashboardSummaryEntity>).data;
+        final accountsCtrl = Get.put(
+          AccountsController(
+            getAllAccountsUseCase: GetAllAccountsUseCase(accountRepo),
+            createAccountUseCase: CreateAccountUseCase(accountRepo),
+          ),
+        );
+        final dashCtrl = Get.put(
+          DashboardController(
+            getDashboardSummaryUseCase: GetDashboardSummaryUseCase(dashRepo),
+            themeService: ThemeService(),
+          ),
+        );
+        final personsCtrl = Get.put(
+          PersonsController(
+            getAllPersonsUseCase: getAllPersonsUseCase,
+            createPersonUseCase: createPersonUseCase,
+            updatePersonUseCase: updatePersonUseCase,
+            deletePersonUseCase: deletePersonUseCase,
+            createPersonEntryUseCase: createEntryUseCase,
+            closeSettlementPeriodUseCase: closeSettlementUseCase,
+            getActiveAccountsUseCase: GetActiveAccountsUseCase(accountRepo),
+            imageStorageService: imageSpy,
+          ),
+        );
+        final detailCtrl = Get.put(
+          PersonDetailController(
+            getPersonDetailUseCase: getPersonDetailUseCase,
+            updatePersonUseCase: updatePersonUseCase,
+            deletePersonUseCase: deletePersonUseCase,
+            createEntryUseCase: createEntryUseCase,
+            updateEntryUseCase: updateEntryUseCase,
+            deleteEntryUseCase: deleteEntryUseCase,
+            closeSettlementUseCase: closeSettlementUseCase,
+            reopenSettlementUseCase: reopenSettlementUseCase,
+            getActiveAccountsUseCase: GetActiveAccountsUseCase(accountRepo),
+            imageStorageService: imageSpy,
+            initialPersonId: pA,
+          ),
+        );
 
-        expect(summary.totalBalance, 70000000);
-        expect(summary.monthlyPersonsDebtCommitment, 2000000);
-        expect(summary.monthlyObligations, 2000000);
-        expect(summary.safeToSpend, 68000000);
-        expect(summary.totalReceivableFromPersons, 4000000);
-        expect(summary.totalDebtToPersons, 10000000); // 7M (A) + 3M (B)
+        await accountsCtrl.loadAccounts();
+        await dashCtrl.loadSummary();
+        await personsCtrl.loadPersons();
+        await detailCtrl.loadDetail();
+
+        // Registering debts must NOT deduct from Safe-to-Spend!
+        expect(dashCtrl.summary.value.totalBalance, 70000000);
+        expect(dashCtrl.summary.value.monthlyPersonsDebtCommitment, 0);
+        expect(dashCtrl.summary.value.monthlyObligations, 0);
+        expect(dashCtrl.summary.value.safeToSpend, 70000000);
+        expect(dashCtrl.summary.value.totalReceivableFromPersons, 4000000);
+        expect(dashCtrl.summary.value.totalDebtToPersons, 10000000);
+
+        // Partial settlement from PersonsController with linked bank account (2.5M)
+        final settlePartialRes = await personsCtrl.settlePerson(
+          personId: pA,
+          type: PersonEntryType.paymentMade,
+          amount: 2500000,
+          title: 'تسویه بخشی از بدهی',
+          entryDate: todayEpoch,
+          accountId: 1,
+        );
+        expect(settlePartialRes, isA<Success<void>>());
+        await Future<void>.delayed(Duration.zero);
+
+        expect(
+          personsCtrl.persons.firstWhere((p) => p.id == pA).netBalance,
+          -4500000,
+        );
+        expect(personsCtrl.totalDebt, 7500000);
+        expect(
+          accountsCtrl.accounts.firstWhere((a) => a.id == 1).currentBalance,
+          47500000,
+        );
+        expect(dashCtrl.summary.value.totalBalance, 67500000);
+        expect(dashCtrl.summary.value.safeToSpend, 67500000);
+        expect(dashCtrl.summary.value.totalDebtToPersons, 7500000);
+        expect(detailCtrl.detail.value?.netBalance, -4500000);
+
+        // Full remaining settlement from PersonDetailController + close period (4.5M)
+        final settleFullRes = await detailCtrl.saveSettlement(
+          type: PersonEntryType.paymentMade,
+          amount: 4500000,
+          title: 'تسویه کامل بدهی',
+          entryDate: todayEpoch,
+          accountId: 1,
+          closePeriodAfterSettle: true,
+        );
+        expect(settleFullRes, isA<Success<void>>());
+        await Future<void>.delayed(Duration.zero);
+
+        expect(
+          personsCtrl.persons.firstWhere((p) => p.id == pA).netBalance,
+          0,
+        );
+        expect(detailCtrl.detail.value?.openEntries, isEmpty);
+        expect(detailCtrl.detail.value?.closedPeriods.length, 1);
+        expect(
+          accountsCtrl.accounts.firstWhere((a) => a.id == 1).currentBalance,
+          43000000,
+        );
+        expect(dashCtrl.summary.value.totalBalance, 63000000);
+        expect(dashCtrl.summary.value.safeToSpend, 63000000);
+        expect(dashCtrl.summary.value.totalDebtToPersons, 3000000);
       },
     );
   });

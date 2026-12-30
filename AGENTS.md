@@ -15,3 +15,4 @@ This file ensures any AI assistant (Antigravity, Gemini, Cursor, etc.) on any ma
   2. Keep `installment_payments` separate from `installments` for multi-account partial payments and atomic `@transaction` Rollback.
   3. Keep `Safe-to-Spend` conservative and prevent double counting between `installments`, `cheques` (`installment_id IS NULL`), `recurring_bills`, and `person_entries`.
   4. Use 45-day rolling window alarm scheduling and clean up orphan WebP receipt files on delete/rollback.
+  5. **Space-Efficient UI:** Keep headers and cards compact (tight padding/gaps, slim directional accent stripes, `Wrap` meta chips), move secondary nested lists (such as entry line items) into a `UiBottomSheet` via a compact button, keep card footer buttons uniform in height/radius, and verify zero overflows at `320×640` with `1.2x` text scale.

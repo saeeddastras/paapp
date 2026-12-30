@@ -106,9 +106,11 @@ class AddInstallmentPlanScreen extends GetView<AddInstallmentPlanController> {
           hasScroll: true,
           child: Form(
             key: controller.formKey,
-            child: ListView(
+            child: SingleChildScrollView(
               padding: const EdgeInsetsDirectional.symmetric(vertical: 12),
-              children: [
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                 // ── Section 1: Category & SubType ──
                 _FormSectionCardWidget(
                   title: AppStrings.planCategoryLabel,
@@ -306,6 +308,11 @@ class AddInstallmentPlanScreen extends GetView<AddInstallmentPlanController> {
                             controller.persons.isEmpty) {
                           return const SizedBox.shrink();
                         }
+                        final personId = controller.selectedPersonId.value;
+                        final validPersonId =
+                            controller.persons.any((p) => p.id == personId)
+                                ? personId
+                                : null;
                         return Padding(
                           padding: const EdgeInsetsDirectional.only(top: 12),
                           child: Column(
@@ -316,7 +323,14 @@ class AddInstallmentPlanScreen extends GetView<AddInstallmentPlanController> {
                                 optionalText: AppStrings.optional,
                               ),
                               UiDropdown<int?>(
-                                initialValue: controller.selectedPersonId.value,
+                                key: ValueKey(
+                                  'plan_person_${validPersonId}_${controller.persons.length}',
+                                ),
+                                initialValue: validPersonId,
+                                textStyle: TextStyle(
+                                  color: ContentColor.first,
+                                  fontSize: 13,
+                                ),
                                 items: [
                                   const DropdownMenuEntry<int?>(
                                     value: null,
@@ -410,6 +424,11 @@ class AddInstallmentPlanScreen extends GetView<AddInstallmentPlanController> {
                             controller.activeAccounts.isEmpty) {
                           return const SizedBox.shrink();
                         }
+                        final accountId = controller.selectedAccountId.value;
+                        final validAccountId = controller.activeAccounts
+                                .any((a) => a.id == accountId)
+                            ? accountId
+                            : null;
                         return Padding(
                           padding: const EdgeInsetsDirectional.only(top: 12),
                           child: Column(
@@ -420,8 +439,14 @@ class AddInstallmentPlanScreen extends GetView<AddInstallmentPlanController> {
                                 optionalText: AppStrings.optional,
                               ),
                               UiDropdown<int?>(
-                                initialValue:
-                                    controller.selectedAccountId.value,
+                                key: ValueKey(
+                                  'plan_account_${validAccountId}_${controller.activeAccounts.length}',
+                                ),
+                                initialValue: validAccountId,
+                                textStyle: TextStyle(
+                                  color: ContentColor.first,
+                                  fontSize: 13,
+                                ),
                                 items: [
                                   const DropdownMenuEntry<int?>(
                                     value: null,
@@ -461,86 +486,101 @@ class AddInstallmentPlanScreen extends GetView<AddInstallmentPlanController> {
                           onChanged: controller.onPrincipalOrFeeChanged,
                         ),
                       ),
-                      Obx(() {
-                        final principal = controller.parsedPrincipalAmount.value;
-                        final canShowDeposit = !controller.isEditMode &&
-                            !controller.category.value.isStoreBnpl &&
-                            principal != null &&
-                            principal > 0 &&
-                            controller.activeAccounts.isNotEmpty;
-                        if (!canShowDeposit) {
-                          return const SizedBox.shrink();
-                        }
-                        final enabled =
-                            controller.depositLoanPrincipalToAccount.value;
-                        return Padding(
-                          padding: const EdgeInsetsDirectional.only(top: 10),
-                          child: Container(
-                            padding: const EdgeInsetsDirectional.all(10),
-                            decoration: BoxDecoration(
-                              color: enabled
-                                  ? BgColor.successLight
-                                  : BgColor.third,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          UiText.caption(
-                                            text: AppStrings
-                                                .depositLoanPrincipalLabel,
-                                            color: ContentColor.first,
-                                          ),
-                                          const SizedBox(height: 2),
-                                          UiText.tiny(
-                                            text:
-                                                'به‌عنوان تسهیلات دریافتی به موجودی حساب اضافه می‌شود (بدون محاسبه در درآمد).',
-                                            color: ContentColor.second,
-                                          ),
-                                        ],
+                      if (!controller.isEditMode)
+                        Obx(() {
+                          final principal =
+                              controller.parsedPrincipalAmount.value;
+                          final canShowDeposit =
+                              !controller.category.value.isStoreBnpl &&
+                                  principal != null &&
+                                  principal > 0 &&
+                                  controller.activeAccounts.isNotEmpty;
+                          if (!canShowDeposit) {
+                            return const SizedBox.shrink();
+                          }
+                          final enabled =
+                              controller.depositLoanPrincipalToAccount.value;
+                          final depositAccId =
+                              controller.depositLoanAccountId.value;
+                          final validDepositAccId = controller.activeAccounts
+                                  .any((a) => a.id == depositAccId)
+                              ? depositAccId
+                              : null;
+                          return Padding(
+                            padding: const EdgeInsetsDirectional.only(top: 10),
+                            child: Container(
+                              padding: const EdgeInsetsDirectional.all(10),
+                              decoration: BoxDecoration(
+                                color: enabled
+                                    ? BgColor.successLight
+                                    : BgColor.third,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            UiText.caption(
+                                              text: AppStrings
+                                                  .depositLoanPrincipalLabel,
+                                              color: ContentColor.first,
+                                            ),
+                                            const SizedBox(height: 2),
+                                            UiText.tiny(
+                                              text:
+                                                  'به‌عنوان تسهیلات دریافتی به موجودی حساب اضافه می‌شود (بدون محاسبه در درآمد).',
+                                              color: ContentColor.second,
+                                            ),
+                                          ],
+                                        ),
                                       ),
+                                      Switch(
+                                        value: enabled,
+                                        onChanged: controller
+                                            .toggleDepositLoanPrincipal,
+                                      ),
+                                    ],
+                                  ),
+                                  if (enabled) ...[
+                                    const SizedBox(height: 8),
+                                    const FieldLabelWidget(
+                                      text: AppStrings.depositLoanAccountLabel,
+                                      requiredField: true,
                                     ),
-                                    Switch(
-                                      value: enabled,
-                                      onChanged: controller
-                                          .toggleDepositLoanPrincipal,
+                                    UiDropdown<int?>(
+                                      key: ValueKey(
+                                        'deposit_acc_${validDepositAccId}_${controller.activeAccounts.length}',
+                                      ),
+                                      initialValue: validDepositAccId,
+                                      textStyle: TextStyle(
+                                        color: ContentColor.first,
+                                        fontSize: 13,
+                                      ),
+                                      items: controller.activeAccounts
+                                          .where((a) => a.id != null)
+                                          .map(
+                                            (a) => DropdownMenuEntry<int?>(
+                                              value: a.id,
+                                              label:
+                                                  '${a.name} (${CurrencyFormatter.format(a.currentBalance)})',
+                                            ),
+                                          )
+                                          .toList(),
+                                      onSelected:
+                                          controller.setDepositLoanAccount,
                                     ),
                                   ],
-                                ),
-                                if (enabled) ...[
-                                  const SizedBox(height: 8),
-                                  const FieldLabelWidget(
-                                    text: AppStrings.depositLoanAccountLabel,
-                                    requiredField: true,
-                                  ),
-                                  UiDropdown<int?>(
-                                    initialValue:
-                                        controller.depositLoanAccountId.value,
-                                    items: controller.activeAccounts
-                                        .where((a) => a.id != null)
-                                        .map(
-                                          (a) => DropdownMenuEntry<int?>(
-                                            value: a.id,
-                                            label:
-                                                '${a.name} (${CurrencyFormatter.format(a.currentBalance)})',
-                                          ),
-                                        )
-                                        .toList(),
-                                    onSelected: controller.setDepositLoanAccount,
-                                  ),
                                 ],
-                              ],
+                              ),
                             ),
-                          ),
-                        );
-                      }),
+                          );
+                        }),
                       Obx(() {
                         if (!controller.subType.value.supportsDownPayment) {
                           return const SizedBox.shrink();
@@ -679,18 +719,7 @@ class AddInstallmentPlanScreen extends GetView<AddInstallmentPlanController> {
                         ),
                       ] else ...[
                         const SizedBox(height: 12),
-                        Container(
-                          padding: const EdgeInsetsDirectional.all(10),
-                          decoration: BoxDecoration(
-                            color: BgColor.third,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: UiText.caption(
-                            text:
-                                'برای ویرایش مبلغ اقساط یا شناسه چک‌ها، از لیست اقساط در صفحه جزئیات طرح اقدام کنید.',
-                            color: ContentColor.second,
-                          ),
-                        ),
+                        _EditModeScheduleSummaryWidget(controller: controller),
                       ],
                       // Live real financing cost summary
                       Obx(() {
@@ -745,7 +774,14 @@ class AddInstallmentPlanScreen extends GetView<AddInstallmentPlanController> {
                         ),
                         Obx(
                           () => UiDropdown<InstallmentIntervalType>(
+                            key: ValueKey(
+                              'interval_${controller.intervalType.value.code}',
+                            ),
                             initialValue: controller.intervalType.value,
+                            textStyle: TextStyle(
+                              color: ContentColor.first,
+                              fontSize: 13,
+                            ),
                             items: InstallmentIntervalType.values
                                 .map(
                                   (type) =>
@@ -853,11 +889,11 @@ class AddInstallmentPlanScreen extends GetView<AddInstallmentPlanController> {
                         ),
                       ],
                       // Serial Cheques button when paymentMethod == CHEQUE
-                      Obx(() {
-                        if (controller.isEditMode ||
-                            !controller.paymentMethod.value.isCheque) {
-                          return const SizedBox.shrink();
-                        }
+                      if (!controller.isEditMode)
+                        Obx(() {
+                          if (!controller.paymentMethod.value.isCheque) {
+                            return const SizedBox.shrink();
+                          }
                         final total = controller.previewRows.length;
                         final registered = controller.registeredSayadiCount;
                         return Padding(
@@ -957,7 +993,7 @@ class AddInstallmentPlanScreen extends GetView<AddInstallmentPlanController> {
                             ),
                           ),
                         );
-                      }),
+                        }),
                     ],
                   ),
                 ),
@@ -1195,6 +1231,7 @@ class AddInstallmentPlanScreen extends GetView<AddInstallmentPlanController> {
               ],
             ),
           ),
+          ),
         ),
       ),
     );
@@ -1209,6 +1246,119 @@ class AddInstallmentPlanScreen extends GetView<AddInstallmentPlanController> {
       parts.add(CurrencyFormatter.format(g.amount!));
     }
     return parts.join(' • ');
+  }
+}
+
+class _EditModeScheduleSummaryWidget extends StatelessWidget {
+  final AddInstallmentPlanController controller;
+
+  const _EditModeScheduleSummaryWidget({required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    final plan = controller.editingPlan;
+    final summary = controller.editingSummary;
+    if (plan == null) return const SizedBox.shrink();
+
+    final paidFa = JalaliDateUtils.toPersianDigits(
+      '${summary?.paidCount ?? 0}',
+    );
+    final totalFa = JalaliDateUtils.toPersianDigits('${plan.totalCount}');
+    final nextOpen = summary?.nextOpenInstallment;
+    final openCountFa = JalaliDateUtils.toPersianDigits(
+      '${summary?.openInstallmentsCount ?? 0}',
+    );
+    final dueDateLabel = nextOpen == null
+        ? ''
+        : (summary?.paidCount ?? 0) == 0
+            ? AppStrings.firstDueDateLabel
+            : 'تاریخ سررسید قسط بعدی (قسط ${JalaliDateUtils.toPersianDigits('${nextOpen.installmentNumber}')})';
+
+    return Container(
+      padding: const EdgeInsetsDirectional.all(10),
+      decoration: BoxDecoration(
+        color: BgColor.third,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    UiText.tiny(
+                      text: AppStrings.totalAmountLabel,
+                      color: ContentColor.second,
+                      maxLines: 1,
+                    ),
+                    const SizedBox(height: 2),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: UiText.caption(
+                        text: CurrencyFormatter.format(plan.totalAmount),
+                        color: ContentColor.first,
+                        maxLines: 1,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    UiText.tiny(
+                      text: 'اقساط پرداخت‌شده / کل',
+                      color: ContentColor.second,
+                      maxLines: 1,
+                    ),
+                    const SizedBox(height: 2),
+                    UiText.caption(
+                      text: '$paidFa از $totalFa قسط (${plan.intervalType.label})',
+                      color: ContentColor.first,
+                      maxLines: 1,
+                      textOverflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (nextOpen != null) ...[
+            const SizedBox(height: 10),
+            FieldLabelWidget(text: dueDateLabel),
+            Obx(
+              () => JalaliDatePickerFieldWidget(
+                selectedDate: controller.firstDueJalali.value,
+                onChanged: controller.setFirstDueJalali,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Obx(
+              () => UiText.tiny(
+                text: controller.hasEditDueDateChanged.value
+                    ? 'با ذخیره، سررسید $openCountFa قسط پرداخت‌نشده و چک‌های در انتظار متصل مطابق الگوی تکرار جابه‌جا می‌شود.'
+                    : 'با تغییر این تاریخ، سررسید اقساط پرداخت‌نشده مطابق الگوی تکرار جابه‌جا می‌شود.',
+                color: controller.hasEditDueDateChanged.value
+                    ? ContentColor.primary
+                    : ContentColor.second,
+              ),
+            ),
+          ],
+          const SizedBox(height: 6),
+          UiText.tiny(
+            text:
+                'برای ویرایش مبلغ هر قسط یا شناسه چک‌ها، از جدول اقساط در صفحه جزئیات طرح اقدام کنید.',
+            color: ContentColor.second,
+          ),
+        ],
+      ),
+    );
   }
 }
 

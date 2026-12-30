@@ -54,6 +54,7 @@ class CreatePersonEntryParams {
   final String? trackingCode;
   final String? receiptPath;
   final int? accountId;
+  final int? targetEntryId;
   final List<PersonEntryItemEntity> items;
 
   const CreatePersonEntryParams({
@@ -67,6 +68,7 @@ class CreatePersonEntryParams {
     this.trackingCode,
     this.receiptPath,
     this.accountId,
+    this.targetEntryId,
     this.items = const [],
   });
 }

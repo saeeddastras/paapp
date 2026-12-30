@@ -133,7 +133,7 @@ abstract final class PersonStatementExporter {
                 ),
                 pw.SizedBox(height: 4),
                 pw.Text(
-                  'جمع افزایش طلب و پرداختی‌های شما: ${CurrencyFormatter.format(detail.openCreditsTotal)}  |  جمع بدهی و دریافتی‌ها: ${CurrencyFormatter.format(detail.openDebtsTotal)}',
+                  'جمع بدهی‌ها: ${CurrencyFormatter.format(detail.openDebtIncreasesTotal)}  |  جمع طلب‌ها: ${CurrencyFormatter.format(detail.openCreditIncreasesTotal)}  |  تسویه‌ها: ${CurrencyFormatter.format(detail.openSettlementsTotal)}',
                   style: const pw.TextStyle(
                     fontSize: 9.5,
                     color: PdfColors.grey700,

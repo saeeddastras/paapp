@@ -1,117 +1,228 @@
-import 'package:android_alarm_manager_plus/android_alarm_manager_plus.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
-import 'package:paapp/core/services/notification_service.dart';
 
-@pragma('vm:entry-point')
-Future<void> paappOneShotAlarmCallback(
-  int alarmId,
-  Map<String, dynamic>? params,
-) async {
-  final plugin = FlutterLocalNotificationsPlugin();
-  const initSettings = InitializationSettings(
-    android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-  );
-  await plugin.initialize(settings: initSettings);
-  final androidPlugin = plugin.resolvePlatformSpecificImplementation<
-    AndroidFlutterLocalNotificationsPlugin
-  >();
-  await androidPlugin?.createNotificationChannel(
-    const AndroidNotificationChannel(
-      NotificationService.channelId,
-      NotificationService.channelName,
-      description: NotificationService.channelDesc,
-      importance: Importance.max,
-      playSound: true,
-      enableVibration: true,
-      enableLights: true,
-      showBadge: true,
-    ),
-  );
+class NativeAlarmEntry {
+  final int id;
+  final String title;
+  final String body;
+  final int triggerAtEpoch;
+  final String? payload;
+  final String scope;
 
-  final title = (params?['title'] as String?) ?? 'یادآور زمان‌بندی‌شده';
-  final body =
-      (params?['body'] as String?) ?? 'موعد یادآوری ثبت‌شده در حسابداری شخصی فرا رسید.';
+  const NativeAlarmEntry({
+    required this.id,
+    required this.title,
+    required this.body,
+    required this.triggerAtEpoch,
+    this.payload,
+    this.scope = 'default',
+  });
 
-  await plugin.show(
-    id: alarmId,
-    title: title,
-    body: body,
-    notificationDetails: const NotificationDetails(
-      android: AndroidNotificationDetails(
-        NotificationService.channelId,
-        NotificationService.channelName,
-        channelDescription: NotificationService.channelDesc,
-        importance: Importance.max,
-        priority: Priority.max,
-        playSound: true,
-        enableVibration: true,
-        category: AndroidNotificationCategory.alarm,
-        visibility: NotificationVisibility.public,
-      ),
-    ),
-  );
-}
-
-class AlarmService extends GetxService {
-  bool _initialized = false;
-  Future<AlarmService>? _initFuture;
-
-  Future<AlarmService> init() {
-    if (_initialized) return Future.value(this);
-    return _initFuture ??= _performInit();
+  factory NativeAlarmEntry.fromMap(Map<dynamic, dynamic> map) {
+    return NativeAlarmEntry(
+      id: (map['id'] as num?)?.toInt() ?? 0,
+      title: (map['title'] as String?) ?? 'یادآور حسابداری شخصی',
+      body: (map['body'] as String?) ?? 'موعد یادآوری ثبت‌شده فرا رسید.',
+      triggerAtEpoch: (map['triggerAtEpoch'] as num?)?.toInt() ?? 0,
+      payload: map['payload'] as String?,
+      scope: (map['scope'] as String?) ?? 'default',
+    );
   }
 
-  Future<AlarmService> _performInit() async {
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      try {
-        await AndroidAlarmManager.initialize();
-        _initialized = true;
-      } catch (_) {
-        _initialized = false;
-      }
-    }
+  Map<String, dynamic> toMap() => <String, dynamic>{
+        'id': id,
+        'title': title,
+        'body': body,
+        'triggerAtEpoch': triggerAtEpoch,
+        if (payload != null) 'payload': payload,
+        'scope': scope,
+      };
+}
+
+/// Manages real Android ringing alarms backed by native `AlarmManager.setAlarmClock`
+/// + foreground ringing `Service` (`STREAM_ALARM` + vibration) + full-screen
+/// lockscreen `AlarmActivity`.
+///
+/// Works reliably even when the app is completely closed/killed or in deep Doze,
+/// without requiring a headless Flutter/Dart isolate.
+class AlarmService extends GetxService {
+  static const MethodChannel _channel =
+      MethodChannel('com.sdco.app.paapp/alarm');
+
+  bool _initialized = false;
+
+  bool get isSupported =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  bool get isAvailable => _initialized && isSupported;
+
+  Future<AlarmService> init() async {
+    _initialized = isSupported;
     return this;
   }
 
-  bool get isAvailable => _initialized;
+  Future<bool> scheduleAlarm({
+    required int alarmId,
+    required DateTime triggerAt,
+    required String title,
+    required String body,
+    String? payload,
+    String scope = 'default',
+  }) async {
+    await init();
+    if (!isAvailable) return false;
+    try {
+      final ok = await _channel.invokeMethod<bool>(
+        'scheduleAlarm',
+        <String, dynamic>{
+          'id': alarmId,
+          'title': title,
+          'body': body,
+          'triggerAtEpoch': triggerAt.millisecondsSinceEpoch,
+          if (payload != null) 'payload': payload,
+          'scope': scope,
+        },
+      );
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
 
   Future<bool> scheduleOneShotAlarm({
     required int alarmId,
     required Duration delay,
     required String title,
     required String body,
+    String? payload,
+    String scope = 'one_shot',
     bool exact = true,
     bool wakeup = true,
+  }) {
+    return scheduleAlarm(
+      alarmId: alarmId,
+      triggerAt: DateTime.now().add(delay),
+      title: title,
+      body: body,
+      payload: payload,
+      scope: scope,
+    );
+  }
+
+  Future<int> replaceScopedAlarms({
+    required String scope,
+    required List<NativeAlarmEntry> alarms,
   }) async {
     await init();
-    if (!_initialized ||
-        kIsWeb ||
-        defaultTargetPlatform != TargetPlatform.android) {
-      return false;
-    }
+    if (!isAvailable) return 0;
     try {
-      return await AndroidAlarmManager.oneShot(
-        delay,
-        alarmId,
-        paappOneShotAlarmCallback,
-        exact: exact,
-        wakeup: wakeup,
-        rescheduleOnReboot: true,
-        allowWhileIdle: true,
-        params: <String, dynamic>{'title': title, 'body': body},
+      final count = await _channel.invokeMethod<int>(
+        'replaceScopedAlarms',
+        <String, dynamic>{
+          'scope': scope,
+          'alarms': alarms.map((e) => e.toMap()).toList(),
+        },
       );
+      return count ?? 0;
     } catch (_) {
-      return false;
+      return 0;
+    }
+  }
+
+  Future<List<NativeAlarmEntry>> getScheduledAlarms() async {
+    await init();
+    if (!isAvailable) return const [];
+    try {
+      final raw = await _channel.invokeListMethod<dynamic>('getScheduledAlarms');
+      if (raw == null) return const [];
+      return raw
+          .whereType<Map<dynamic, dynamic>>()
+          .map(NativeAlarmEntry.fromMap)
+          .toList();
+    } catch (_) {
+      return const [];
     }
   }
 
   Future<bool> cancelAlarm(int alarmId) async {
     await init();
-    if (_initialized && !kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      return AndroidAlarmManager.cancel(alarmId);
+    if (!isAvailable) return false;
+    try {
+      final ok = await _channel.invokeMethod<bool>(
+        'cancelAlarm',
+        <String, dynamic>{'id': alarmId},
+      );
+      return ok ?? false;
+    } catch (_) {
+      return false;
     }
-    return false;
+  }
+
+  Future<bool> cancelAllAlarms() async {
+    await init();
+    if (!isAvailable) return false;
+    try {
+      final ok = await _channel.invokeMethod<bool>('cancelAllAlarms');
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> stopActiveAlarm() async {
+    await init();
+    if (!isAvailable) return false;
+    try {
+      final ok = await _channel.invokeMethod<bool>('stopActiveAlarm');
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> canScheduleExactAlarms() async {
+    await init();
+    if (!isAvailable) return true;
+    try {
+      final ok = await _channel.invokeMethod<bool>('canScheduleExactAlarms');
+      return ok ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  Future<bool> openExactAlarmSettings() async {
+    await init();
+    if (!isAvailable) return false;
+    try {
+      final ok = await _channel.invokeMethod<bool>('openExactAlarmSettings');
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> canUseFullScreenIntent() async {
+    await init();
+    if (!isAvailable) return true;
+    try {
+      final ok = await _channel.invokeMethod<bool>('canUseFullScreenIntent');
+      return ok ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  Future<bool> openFullScreenIntentSettings() async {
+    await init();
+    if (!isAvailable) return false;
+    try {
+      final ok =
+          await _channel.invokeMethod<bool>('openFullScreenIntentSettings');
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
   }
 }

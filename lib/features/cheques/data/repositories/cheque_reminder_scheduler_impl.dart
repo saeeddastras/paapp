@@ -62,6 +62,7 @@ class ChequeReminderSchedulerImpl implements ChequeReminderScheduler {
           id >= _chequeNotificationBaseId &&
           id < _maxChequeNotificationIdExclusive,
       reminders: payloads,
+      scope: 'cheques',
     );
   }
 }

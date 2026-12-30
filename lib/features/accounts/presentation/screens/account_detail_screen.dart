@@ -107,7 +107,7 @@ class AccountDetailScreen extends GetView<AccountDetailController> {
                   },
                   child: UiText.t4(
                     text: AppStrings.delete,
-                    color: ContentColor.onPrimary,
+                    color: ContentColor.onDanger,
                     maxLines: 1,
                   ),
                 ),

@@ -10,6 +10,7 @@ import 'package:paapp/features/accounts/domain/usecases/get_active_accounts_usec
 import 'package:paapp/features/accounts/presentation/controllers/accounts_controller.dart';
 import 'package:paapp/features/dashboard/presentation/controllers/dashboard_controller.dart';
 import 'package:paapp/features/persons/domain/entities/person_detail_entity.dart';
+import 'package:paapp/features/persons/domain/entities/person_entry_entity.dart';
 import 'package:paapp/features/persons/domain/entities/person_entry_item_entity.dart';
 import 'package:paapp/features/persons/domain/entities/person_enums.dart';
 import 'package:paapp/features/persons/domain/repositories/person_repository.dart';
@@ -75,6 +76,7 @@ class PersonDetailController extends GetxController {
   final RxnString errorMessage = RxnString();
   final RxSet<int> expandedPeriodIds = <int>{}.obs;
   final RxSet<int> expandedEntryItemIds = <int>{}.obs;
+  final RxString entryFilter = 'ALL'.obs;
 
   int get personId {
     if (_initialPersonId != null) return _initialPersonId;
@@ -98,6 +100,25 @@ class PersonDetailController extends GetxController {
       if (acc.id == accountId) return acc.name;
     }
     return 'حساب بانکی';
+  }
+
+  void setEntryFilter(String filter) {
+    if (entryFilter.value == filter) return;
+    entryFilter.value = filter;
+  }
+
+  List<PersonEntryEntity> filteredOpenEntries(PersonDetailEntity data) {
+    return switch (entryFilter.value) {
+      'DEBT' => data.openEntries
+          .where((e) => e.type == PersonEntryType.debtIncrease)
+          .toList(),
+      'CREDIT' => data.openEntries
+          .where((e) => e.type == PersonEntryType.creditIncrease)
+          .toList(),
+      'SETTLEMENT' =>
+        data.openEntries.where((e) => e.type.isSettlement).toList(),
+      _ => data.openEntries,
+    };
   }
 
   @override
@@ -175,6 +196,43 @@ class PersonDetailController extends GetxController {
     return res;
   }
 
+  Future<Result<void>> saveSettlement({
+    int? existingEntryId,
+    required PersonEntryType type,
+    required int amount,
+    required String title,
+    String? note,
+    required int entryDate,
+    String? trackingCode,
+    String? existingReceiptPath,
+    String? localReceiptSourcePath,
+    bool removeExistingReceipt = false,
+    int? accountId,
+    int? targetEntryId,
+    bool closePeriodAfterSettle = false,
+  }) async {
+    final res = await saveEntry(
+      existingEntryId: existingEntryId,
+      type: type,
+      amount: amount,
+      title: title,
+      note: note,
+      entryDate: entryDate,
+      trackingCode: trackingCode,
+      existingReceiptPath: existingReceiptPath,
+      localReceiptSourcePath: localReceiptSourcePath,
+      removeExistingReceipt: removeExistingReceipt,
+      accountId: accountId,
+      targetEntryId: targetEntryId,
+    );
+    if (res is Success<void> &&
+        existingEntryId == null &&
+        closePeriodAfterSettle) {
+      await closeSettlementPeriod();
+    }
+    return res;
+  }
+
   Future<Result<void>> saveEntry({
     int? existingEntryId,
     required PersonEntryType type,
@@ -188,6 +246,7 @@ class PersonDetailController extends GetxController {
     String? localReceiptSourcePath,
     bool removeExistingReceipt = false,
     int? accountId,
+    int? targetEntryId,
     List<PersonEntryItemEntity> items = const [],
   }) async {
     final id = personId;
@@ -226,6 +285,7 @@ class PersonDetailController extends GetxController {
             trackingCode: trackingCode,
             receiptPath: resolvedReceiptPath,
             accountId: accountId,
+            targetEntryId: targetEntryId,
             items: items,
           ),
         );

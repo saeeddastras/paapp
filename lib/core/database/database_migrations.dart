@@ -481,4 +481,13 @@ abstract final class DatabaseMigrations {
       'CREATE INDEX IF NOT EXISTS `index_plan_attachments_bill_id` ON `plan_attachments` (`bill_id`)',
     );
   });
+
+  static final Migration migration11To12 = Migration(11, 12, (database) async {
+    await database.execute(
+      'ALTER TABLE person_entries ADD COLUMN target_entry_id INTEGER REFERENCES person_entries(id) ON DELETE SET NULL;',
+    );
+    await database.execute(
+      'CREATE INDEX IF NOT EXISTS index_person_entries_target_entry_id ON person_entries (target_entry_id);',
+    );
+  });
 }

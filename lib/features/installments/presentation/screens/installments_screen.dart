@@ -503,23 +503,44 @@ class _SummaryBannerWidget extends StatelessWidget {
       final bankCount = controller.bankPlansCount.value;
       final nonBankCount = controller.nonBankPlansCount.value;
       final storeCount = controller.storeBnplPlansCount.value;
+      final totalPlans = controller.totalPlansCount.value;
+      final activePlans = controller.activePlansCount.value;
+      final paidInst = controller.paidInstallmentsCount.value;
+      final totalInst = controller.totalInstallmentsCount.value;
+      final receivedLoan = controller.totalReceivedLoanAmount.value;
+
+      final breakdownParts = <String>[
+        'بانکی ${JalaliDateUtils.toPersianDigits('$bankCount')}',
+        'غیربانکی ${JalaliDateUtils.toPersianDigits('$nonBankCount')}',
+        'خرید قسطی ${JalaliDateUtils.toPersianDigits('$storeCount')}',
+      ];
+
+      final plansSummaryText = totalPlans == 0
+          ? '۰ طرح'
+          : activePlans == totalPlans
+              ? '${JalaliDateUtils.toPersianDigits('$totalPlans')} طرح فعال'
+              : '${JalaliDateUtils.toPersianDigits('$totalPlans')} طرح (${JalaliDateUtils.toPersianDigits('$activePlans')} فعال)';
 
       return UiCard.medium(
         color: BgColor.primaryLight,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // Top aligned row: Total Remaining Debt + Overdue badge
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      UiText.caption(
+                      UiText.tiny(
                         text: 'جمع کل مانده اقساط',
                         color: ContentColor.second,
+                        maxLines: 1,
+                        textOverflow: TextOverflow.ellipsis,
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 2),
                       FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: AlignmentDirectional.centerStart,
@@ -535,80 +556,113 @@ class _SummaryBannerWidget extends StatelessWidget {
                   ),
                 ),
                 const UiSpace.horizontal(space: Space.s8),
-                Flexible(
-                  child: Container(
-                    padding: const EdgeInsetsDirectional.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: overdueCount > 0
-                          ? BgColor.dangerLight
-                          : BgColor.successLight,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: UiText.caption(
-                      text: overdueCount > 0
-                          ? '${JalaliDateUtils.toPersianDigits('$overdueCount')} طرح معوق'
-                          : 'بدون معوقه',
-                      color: overdueCount > 0
-                          ? ContentColor.danger
-                          : ContentColor.success,
-                      maxLines: 1,
-                      textOverflow: TextOverflow.ellipsis,
-                    ),
+                Container(
+                  padding: const EdgeInsetsDirectional.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: overdueCount > 0
+                        ? BgColor.dangerLight
+                        : BgColor.successLight,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: UiText.tiny(
+                    text: overdueCount > 0
+                        ? '${JalaliDateUtils.toPersianDigits('$overdueCount')} طرح معوق'
+                        : 'بدون معوقه',
+                    color: overdueCount > 0
+                        ? ContentColor.danger
+                        : ContentColor.success,
+                    maxLines: 1,
                   ),
                 ),
               ],
             ),
             const UiSpace.vertical(space: Space.s8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                _BannerCountChipWidget(
-                  label: 'بانکی',
-                  count: bankCount,
+            // Flat borderless 2-column aligned KPI strip
+            Container(
+              padding: const EdgeInsetsDirectional.symmetric(
+                horizontal: 10,
+                vertical: 8,
+              ),
+              decoration: BoxDecoration(
+                color: BgColor.second.withValues(alpha: 0.72),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: IntrinsicHeight(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _BannerStatCellWidget(
+                        label: 'مبلغ وام‌های دریافتی',
+                        value: receivedLoan > 0
+                            ? controller.formatAmount(receivedLoan)
+                            : 'ثبت نشده',
+                        muted: receivedLoan <= 0,
+                      ),
+                    ),
+                    Container(
+                      width: 1,
+                      margin: const EdgeInsetsDirectional.symmetric(
+                        horizontal: 10,
+                      ),
+                      color: BorderColor.first.withValues(alpha: 0.6),
+                    ),
+                    Expanded(
+                      child: _BannerStatCellWidget(
+                        label: 'تعداد طرح‌ها',
+                        value: plansSummaryText,
+                      ),
+                    ),
+                  ],
                 ),
-                _BannerCountChipWidget(
-                  label: 'غیربانکی',
-                  count: nonBankCount,
-                ),
-                _BannerCountChipWidget(
-                  label: 'خرید قسطی',
-                  count: storeCount,
-                ),
-              ],
+              ),
             ),
-            const UiSpace.vertical(space: Space.s10),
+            const UiSpace.vertical(space: Space.s8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: LinearProgressIndicator(
+                value: controller.overallProgress.value,
+                minHeight: 6,
+                backgroundColor: BgColor.second,
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  overdueCount > 0 ? ContentColor.danger : ContentColor.primary,
+                ),
+              ),
+            ),
+            const SizedBox(height: 5),
             Row(
               children: [
                 Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: LinearProgressIndicator(
-                      value: controller.overallProgress.value,
-                      minHeight: 7,
-                      backgroundColor: BgColor.second,
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        overdueCount > 0
-                            ? ContentColor.danger
-                            : ContentColor.primary,
-                      ),
-                    ),
-                  ),
-                ),
-                const UiSpace.horizontal(space: Space.s8),
-                Flexible(
-                  child: UiText.caption(
-                    text: 'بازپرداخت $pctFa',
+                  child: UiText.tiny(
+                    text:
+                        'اقساط پرداخت‌شده: ${JalaliDateUtils.toPersianDigits('$paidInst')} از ${JalaliDateUtils.toPersianDigits('$totalInst')}',
                     color: ContentColor.second,
                     maxLines: 1,
                     textOverflow: TextOverflow.ellipsis,
                   ),
                 ),
+                const UiSpace.horizontal(space: Space.s8),
+                UiText.tiny(
+                  text: 'بازپرداخت $pctFa',
+                  color: overdueCount > 0
+                      ? ContentColor.danger
+                      : ContentColor.primary,
+                  maxLines: 1,
+                ),
               ],
             ),
+            if (bankCount > 0 || nonBankCount > 0 || storeCount > 0) ...[
+              const SizedBox(height: 4),
+              UiText.tiny(
+                text: breakdownParts.join('  •  '),
+                color: ContentColor.second,
+                maxLines: 1,
+                textOverflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.start,
+              ),
+            ],
           ],
         ),
       );
@@ -616,28 +670,40 @@ class _SummaryBannerWidget extends StatelessWidget {
   }
 }
 
-class _BannerCountChipWidget extends StatelessWidget {
+class _BannerStatCellWidget extends StatelessWidget {
   final String label;
-  final int count;
+  final String value;
+  final bool muted;
 
-  const _BannerCountChipWidget({
+  const _BannerStatCellWidget({
     required this.label,
-    required this.count,
+    required this.value,
+    this.muted = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsetsDirectional.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: BgColor.second,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: UiText.tiny(
-        text: '$label: ${JalaliDateUtils.toPersianDigits('$count')}',
-        color: ContentColor.first,
-        maxLines: 1,
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        UiText.tiny(
+          text: label,
+          color: ContentColor.second,
+          maxLines: 1,
+          textOverflow: TextOverflow.ellipsis,
+        ),
+        const SizedBox(height: 2),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: UiText.caption(
+            text: value,
+            color: muted ? ContentColor.second : ContentColor.first,
+            maxLines: 1,
+          ),
+        ),
+      ],
     );
   }
 }

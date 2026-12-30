@@ -276,7 +276,7 @@ class AccountsScreen extends GetView<AccountsController> {
                   },
                   child: UiText.t4(
                     text: AppStrings.delete,
-                    color: ContentColor.onPrimary,
+                    color: ContentColor.onDanger,
                     maxLines: 1,
                   ),
                 ),
@@ -367,7 +367,7 @@ class AccountsScreen extends GetView<AccountsController> {
                   },
                   child: UiText.t4(
                     text: AppStrings.delete,
-                    color: ContentColor.onPrimary,
+                    color: ContentColor.onDanger,
                     maxLines: 1,
                   ),
                 ),
@@ -427,7 +427,7 @@ class AccountsScreen extends GetView<AccountsController> {
                   },
                   child: UiText.t4(
                     text: AppStrings.delete,
-                    color: ContentColor.onPrimary,
+                    color: ContentColor.onDanger,
                     maxLines: 1,
                   ),
                 ),
@@ -1123,7 +1123,7 @@ class _SelectionModeBanner extends StatelessWidget {
                   onPressed: onDeleteSelected,
                   child: UiText.t5(
                     text: AppStrings.deleteSelectedAccounts,
-                    color: ContentColor.onPrimary,
+                    color: ContentColor.onDanger,
                     maxLines: 1,
                     textOverflow: TextOverflow.ellipsis,
                   ),

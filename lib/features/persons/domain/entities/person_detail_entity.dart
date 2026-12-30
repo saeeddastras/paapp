@@ -26,6 +26,25 @@ class PersonDetailEntity extends Equatable {
 
   bool get canCloseSettlement => netBalance == 0 && openEntries.isNotEmpty;
 
+  int get openDebtIncreasesTotal => openEntries
+      .where((e) => e.type == PersonEntryType.debtIncrease)
+      .fold<int>(0, (sum, e) => sum + e.amount);
+
+  int get openCreditIncreasesTotal => openEntries
+      .where((e) => e.type == PersonEntryType.creditIncrease)
+      .fold<int>(0, (sum, e) => sum + e.amount);
+
+  int get openDebtSettlementsTotal => openEntries
+      .where((e) => e.type == PersonEntryType.paymentMade)
+      .fold<int>(0, (sum, e) => sum + e.amount);
+
+  int get openCreditSettlementsTotal => openEntries
+      .where((e) => e.type == PersonEntryType.paymentReceived)
+      .fold<int>(0, (sum, e) => sum + e.amount);
+
+  int get openSettlementsTotal =>
+      openDebtSettlementsTotal + openCreditSettlementsTotal;
+
   int get openCreditsTotal => openEntries
       .where(
         (e) =>

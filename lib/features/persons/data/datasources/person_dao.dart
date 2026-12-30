@@ -200,6 +200,7 @@ abstract class PersonDao {
         receiptPath: entry.receiptPath,
         linkedAccountTxId: linkedTxId,
         settlementId: null,
+        targetEntryId: entry.targetEntryId,
       ),
     );
 
@@ -284,6 +285,7 @@ abstract class PersonDao {
         receiptPath: newReceiptPath,
         linkedAccountTxId: nextLinkedTxId,
         settlementId: existing.settlementId,
+        targetEntryId: existing.targetEntryId,
       ),
     );
 

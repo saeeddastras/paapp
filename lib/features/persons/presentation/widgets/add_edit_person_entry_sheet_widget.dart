@@ -140,7 +140,9 @@ class _AddEditPersonEntrySheetContentState
   void initState() {
     super.initState();
     final existing = widget.existingEntry;
-    _selectedType = widget.initialType;
+    _selectedType = PersonEntryType.creatableTypes.contains(widget.initialType)
+        ? widget.initialType
+        : PersonEntryType.debtIncrease;
     _titleController = TextEditingController(text: existing?.title ?? '');
     _amountController = TextEditingController(
       text: existing != null
@@ -270,14 +272,56 @@ class _AddEditPersonEntrySheetContentState
     );
   }
 
-  Color _typeAccentColor(PersonEntryType type) {
+  Color _typeTextColor(PersonEntryType type) {
     return switch (type) {
       PersonEntryType.creditIncrease ||
       PersonEntryType.paymentMade =>
-        BgColor.success,
+        ContentColor.success,
       PersonEntryType.debtIncrease ||
       PersonEntryType.paymentReceived =>
-        BgColor.danger,
+        ContentColor.danger,
+    };
+  }
+
+  Color _typeIconColor(PersonEntryType type) {
+    return switch (type) {
+      PersonEntryType.creditIncrease ||
+      PersonEntryType.paymentMade =>
+        IconColor.success,
+      PersonEntryType.debtIncrease ||
+      PersonEntryType.paymentReceived =>
+        IconColor.danger,
+    };
+  }
+
+  Color _typeBorderColor(PersonEntryType type) {
+    return switch (type) {
+      PersonEntryType.creditIncrease ||
+      PersonEntryType.paymentMade =>
+        BorderColor.success,
+      PersonEntryType.debtIncrease ||
+      PersonEntryType.paymentReceived =>
+        BorderColor.danger,
+    };
+  }
+
+  Color _typeBgColor(PersonEntryType type) {
+    return switch (type) {
+      PersonEntryType.creditIncrease ||
+      PersonEntryType.paymentMade =>
+        BgColor.successLight,
+      PersonEntryType.debtIncrease ||
+      PersonEntryType.paymentReceived =>
+        BgColor.dangerLight,
+    };
+  }
+
+  IconData _typeIcon(PersonEntryType type) {
+    return switch (type) {
+      PersonEntryType.debtIncrease => Icons.arrow_downward_rounded,
+      PersonEntryType.creditIncrease => Icons.arrow_upward_rounded,
+      PersonEntryType.paymentMade => Icons.task_alt_rounded,
+      PersonEntryType.paymentReceived => Icons.move_to_inbox_outlined,
     };
   }
 
@@ -292,30 +336,70 @@ class _AddEditPersonEntrySheetContentState
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const FieldLabelWidget(text: AppStrings.personEntryTypeLabel),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: PersonEntryType.values.map((t) {
-              final selected = _selectedType == t;
-              return ChoiceChip(
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                label: UiText.caption(
-                  text: t.label,
-                  color: selected
-                      ? ContentColor.onPrimary
-                      : ContentColor.first,
+          Row(
+            children: [
+              for (var i = 0; i < PersonEntryType.creatableTypes.length; i++) ...[
+                if (i > 0) const UiSpace.horizontal(space: Space.s8),
+                Expanded(
+                  child: Builder(
+                    builder: (_) {
+                      final t = PersonEntryType.creatableTypes[i];
+                      final selected = _selectedType == t;
+                      final textAccent = _typeTextColor(t);
+                      final iconAccent = _typeIconColor(t);
+                      final borderAccent = _typeBorderColor(t);
+                      final softBg = _typeBgColor(t);
+                      return InkWell(
+                        onTap: () => setState(() => _selectedType = t),
+                        borderRadius: BorderRadius.circular(12),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 160),
+                          padding: const EdgeInsetsDirectional.symmetric(
+                            horizontal: 10,
+                            vertical: 11,
+                          ),
+                          decoration: BoxDecoration(
+                            color: selected ? softBg : BgColor.second,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: selected
+                                  ? borderAccent
+                                  : BorderColor.divider,
+                              width: selected ? 1.5 : 1,
+                            ),
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  _typeIcon(t),
+                                  size: 17,
+                                  color: selected
+                                      ? iconAccent
+                                      : IconColor.second,
+                                ),
+                                const UiSpace.horizontal(space: Space.s4),
+                                UiText.caption(
+                                  text: t.label,
+                                  color: selected
+                                      ? textAccent
+                                      : ContentColor.first,
+                                  maxLines: 1,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 ),
-                selected: selected,
-                selectedColor: _typeAccentColor(t),
-                backgroundColor: BgColor.second,
-                side: BorderSide(
-                  color: selected ? _typeAccentColor(t) : BorderColor.first,
-                ),
-                onSelected: (_) => setState(() => _selectedType = t),
-              );
-            }).toList(),
+              ],
+            ],
           ),
-          const UiSpace.vertical(space: Space.s4),
+          const UiSpace.vertical(space: Space.s6),
           UiText.caption(
             text: _selectedType.description,
             color: ContentColor.second,
@@ -358,9 +442,10 @@ class _AddEditPersonEntrySheetContentState
                           ),
                         ),
                         const UiSpace.horizontal(space: Space.s6),
-                        const Icon(
+                        Icon(
                           Icons.lock_outline_rounded,
                           size: 16,
+                          color: IconColor.primary,
                         ),
                       ],
                     ),

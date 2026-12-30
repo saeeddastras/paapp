@@ -21,28 +21,36 @@ enum PersonGroupTag {
 enum PersonEntryType {
   debtIncrease(
     'DEBT_INCREASE',
-    'بدهکار شدم',
-    'افزایش بدهی شما به این شخص',
+    'ثبت بدهی',
+    'افزایش بدهی شما به این شخص (بدون کسر از موجودی قابل خرج)',
     -1,
   ),
   creditIncrease(
     'CREDIT_INCREASE',
-    'طلبکار شدم',
-    'افزایش طلب شما از این شخص',
+    'ثبت بستانکاری',
+    'افزایش بستانکاری (طلب) شما از این شخص',
     1,
   ),
   paymentMade(
     'PAYMENT_MADE',
-    'پرداخت کردم',
-    'پرداخت وجه به شخص و کاهش بدهی',
+    'تسویه بدهی',
+    'پرداخت وجه و کاهش بدهی شما به این شخص',
     1,
   ),
   paymentReceived(
     'PAYMENT_RECEIVED',
-    'دریافت کردم',
-    'دریافت وجه از شخص و کاهش طلب',
+    'تسویه طلب',
+    'دریافت وجه و کاهش طلب شما از این شخص',
     -1,
   );
+
+  /// Statuses available when creating a standard ledger event.
+  /// Settlement actions (`paymentMade` / `paymentReceived`) are triggered
+  /// exclusively via the dedicated settlement flow.
+  static const List<PersonEntryType> creatableTypes = [
+    debtIncrease,
+    creditIncrease,
+  ];
 
   final String code;
   final String label;
@@ -52,6 +60,10 @@ enum PersonEntryType {
   const PersonEntryType(this.code, this.label, this.description, this.sign);
 
   int signedDelta(int amount) => sign * amount;
+
+  bool get isSettlement =>
+      this == PersonEntryType.paymentMade ||
+      this == PersonEntryType.paymentReceived;
 
   /// True when linking a bank account deducts money from that account.
   bool get isOutflowFromBank =>

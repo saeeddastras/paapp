@@ -64,6 +64,7 @@ class PersonReminderSchedulerImpl implements PersonReminderScheduler {
           id >= _personNotificationBaseId &&
           id < _maxPersonNotificationIdExclusive,
       reminders: payloads,
+      scope: 'persons',
     );
   }
 }

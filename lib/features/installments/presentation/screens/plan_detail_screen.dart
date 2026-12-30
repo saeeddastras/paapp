@@ -164,7 +164,9 @@ class PlanDetailScreen extends GetView<PlanDetailController> {
                   },
                   child: UiText.t4(
                     text: confirmLabel,
-                    color: ContentColor.onPrimary,
+                    color: confirmColor == null
+                        ? ContentColor.onDanger
+                        : ContentColor.onPrimary,
                     maxLines: 1,
                   ),
                 ),
@@ -546,6 +548,21 @@ class PlanDetailScreen extends GetView<PlanDetailController> {
             final linkedPerson = controller.linkedPersonName.value;
             final defaultAccTitle =
                 controller.accountTitleFor(summary.plan.defaultAccountId);
+            final selectedTab = controller.selectedScheduleTab.value;
+            final unpaidInstallments = summary.installments
+                .where((i) => !i.isSettled)
+                .toList(growable: false);
+            final paidInstallments = summary.installments
+                .where((i) => i.isSettled)
+                .toList(growable: false);
+            final visibleInstallments =
+                selectedTab == 1 ? paidInstallments : unpaidInstallments;
+            final paidFa = JalaliDateUtils.toPersianDigits(
+              '${paidInstallments.length}',
+            );
+            final totalFa = JalaliDateUtils.toPersianDigits(
+              '${summary.totalCount}',
+            );
 
             return RefreshIndicator(
               onRefresh: controller.loadDetail,
@@ -566,39 +583,120 @@ class PlanDetailScreen extends GetView<PlanDetailController> {
                     onRestorePlan: () =>
                         _confirmToggleCancelPlan(context, summary),
                   ),
-                  const UiSpace.vertical(space: Space.s16),
-                  UiText.t3(
-                    text: 'جدول اقساط',
-                    color: ContentColor.first,
+                  const UiSpace.vertical(space: Space.s12),
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      UiText.t3(
+                        text: 'جدول اقساط',
+                        color: ContentColor.first,
+                        maxLines: 1,
+                        textOverflow: TextOverflow.ellipsis,
+                      ),
+                      Container(
+                        padding: const EdgeInsetsDirectional.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: BgColor.successLight,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: UiText.tiny(
+                          text: 'پرداخت‌شده: $paidFa از $totalFa قسط',
+                          color: ContentColor.success,
+                          maxLines: 1,
+                          textOverflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
                   ),
                   const UiSpace.vertical(space: Space.s8),
                   if (summary.installments.isEmpty)
                     const EmptyStateWidget(
                       message: AppStrings.installmentsListEmpty,
                     )
-                  else
-                    ...summary.installments.map((inst) {
-                      final instId = inst.id ?? 0;
-                      final showCheque = summary.plan.isChequeBased ||
-                          (inst.chequeSayadiId?.trim().isNotEmpty ?? false);
-                      return Padding(
-                        padding: const EdgeInsetsDirectional.only(bottom: 8),
-                        child: InstallmentRowCardWidget(
-                          installment: inst,
-                          annualPenaltyRate: summary.plan.effectiveSupportsPenalty
-                              ? summary.plan.penaltyRate
-                              : null,
-                          hasReceipt: controller.hasReceiptFor(instId),
-                          paymentsCount: controller.paymentsFor(instId).length,
-                          showChequeStatus: showCheque,
-                          linkedCheque: controller.chequeForInstallment(instId),
-                          onPayOrHistory: () =>
-                              _handlePaymentOrHistory(context, inst, summary),
-                          onEdit: () =>
-                              _handleEditInstallment(context, inst, summary),
+                  else ...[
+                    _ScheduleFilterTabsWidget(
+                      selectedIndex: selectedTab,
+                      unpaidCount: unpaidInstallments.length,
+                      paidCount: paidInstallments.length,
+                      onSelect: controller.setScheduleTab,
+                    ),
+                    const UiSpace.vertical(space: Space.s10),
+                    if (visibleInstallments.isEmpty)
+                      Container(
+                        padding: const EdgeInsetsDirectional.symmetric(
+                          horizontal: 12,
+                          vertical: 18,
                         ),
-                      );
-                    }),
+                        decoration: BoxDecoration(
+                          color: selectedTab == 0
+                              ? BgColor.successLight
+                              : BgColor.third,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              selectedTab == 0
+                                  ? Icons.task_alt_rounded
+                                  : Icons.schedule_rounded,
+                              size: 18,
+                              color: selectedTab == 0
+                                  ? IconColor.success
+                                  : IconColor.second,
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: UiText.caption(
+                                text: selectedTab == 0
+                                    ? 'همه اقساط این طرح پرداخت شده‌اند.'
+                                    : 'هنوز قسطی پرداخت نشده است.',
+                                color: selectedTab == 0
+                                    ? ContentColor.success
+                                    : ContentColor.second,
+                                maxLines: 2,
+                                textOverflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      ...visibleInstallments.map((inst) {
+                        final instId = inst.id ?? 0;
+                        final showCheque = summary.plan.isChequeBased ||
+                            (inst.chequeSayadiId?.trim().isNotEmpty ?? false);
+                        return Padding(
+                          padding: const EdgeInsetsDirectional.only(bottom: 8),
+                          child: InstallmentRowCardWidget(
+                            installment: inst,
+                            annualPenaltyRate:
+                                summary.plan.effectiveSupportsPenalty
+                                    ? summary.plan.penaltyRate
+                                    : null,
+                            hasReceipt: controller.hasReceiptFor(instId),
+                            paymentsCount:
+                                controller.paymentsFor(instId).length,
+                            showChequeStatus: showCheque,
+                            linkedCheque:
+                                controller.chequeForInstallment(instId),
+                            onPayOrHistory: () => _handlePaymentOrHistory(
+                              context,
+                              inst,
+                              summary,
+                            ),
+                            onEdit: () =>
+                                _handleEditInstallment(context, inst, summary),
+                          ),
+                        );
+                      }),
+                  ],
                   const UiSpace.vertical(space: Space.s12),
                   AttachmentsSectionWidget(
                     attachments: controller.attachments.toList(),
@@ -878,7 +976,6 @@ class _PlanHeaderCardWidget extends StatelessWidget {
             decoration: BoxDecoration(
               color: BgColor.third,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: BorderColor.first),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1207,7 +1304,7 @@ class _PlanHeaderCardWidget extends StatelessWidget {
                       onPressed: onRestorePlan,
                       child: UiText.t5(
                         text: AppStrings.restorePlanAction,
-                        color: ContentColor.onPrimary,
+                        color: ContentColor.onSuccess,
                         maxLines: 1,
                         textOverflow: TextOverflow.ellipsis,
                       ),
@@ -1370,6 +1467,116 @@ class _PlanMetricBoxWidget extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ScheduleFilterTabsWidget extends StatelessWidget {
+  final int selectedIndex;
+  final int unpaidCount;
+  final int paidCount;
+  final ValueChanged<int> onSelect;
+
+  const _ScheduleFilterTabsWidget({
+    required this.selectedIndex,
+    required this.unpaidCount,
+    required this.paidCount,
+    required this.onSelect,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsetsDirectional.all(4),
+      decoration: BoxDecoration(
+        color: BgColor.second,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _ScheduleTabPillWidget(
+              label: 'پرداخت‌نشده',
+              count: unpaidCount,
+              selected: selectedIndex == 0,
+              onTap: () => onSelect(0),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: _ScheduleTabPillWidget(
+              label: 'پرداخت‌شده',
+              count: paidCount,
+              selected: selectedIndex == 1,
+              onTap: () => onSelect(1),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ScheduleTabPillWidget extends StatelessWidget {
+  final String label;
+  final int count;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _ScheduleTabPillWidget({
+    required this.label,
+    required this.count,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(9),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsetsDirectional.symmetric(
+          horizontal: 8,
+          vertical: 8,
+        ),
+        decoration: BoxDecoration(
+          color: selected ? BgColor.primary : Colors.transparent,
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Flexible(
+              child: UiText.caption(
+                text: label,
+                color: selected ? ContentColor.onPrimary : ContentColor.first,
+                maxLines: 1,
+                textOverflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 5),
+            Container(
+              padding: const EdgeInsetsDirectional.symmetric(
+                horizontal: 6,
+                vertical: 1,
+              ),
+              decoration: BoxDecoration(
+                color: selected
+                    ? ContentColor.onPrimary.withValues(alpha: 0.2)
+                    : BgColor.third,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: UiText.tiny(
+                text: JalaliDateUtils.toPersianDigits('$count'),
+                color: selected ? ContentColor.onPrimary : ContentColor.second,
+                maxLines: 1,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
