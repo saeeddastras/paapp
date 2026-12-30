@@ -106,11 +106,9 @@ class AddInstallmentPlanScreen extends GetView<AddInstallmentPlanController> {
           hasScroll: true,
           child: Form(
             key: controller.formKey,
-            child: SingleChildScrollView(
+            child: ListView(
               padding: const EdgeInsetsDirectional.symmetric(vertical: 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
+              children: [
                 // ── Section 1: Category & SubType ──
                 _FormSectionCardWidget(
                   title: AppStrings.planCategoryLabel,
@@ -1230,7 +1228,6 @@ class AddInstallmentPlanScreen extends GetView<AddInstallmentPlanController> {
                 const UiSpace.vertical(space: Space.s24),
               ],
             ),
-          ),
           ),
         ),
       ),

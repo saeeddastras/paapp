@@ -90,7 +90,7 @@ class _$AppDatabase extends AppDatabase {
     Callback? callback,
   ]) async {
     final databaseOptions = sqflite.OpenDatabaseOptions(
-      version: 11,
+      version: 12,
       onConfigure: (database) async {
         await database.execute('PRAGMA foreign_keys = ON');
         await callback?.onConfigure?.call(database);
@@ -116,7 +116,7 @@ class _$AppDatabase extends AppDatabase {
         await database.execute(
             'CREATE TABLE IF NOT EXISTS `settlement_checkpoints` (`id` INTEGER PRIMARY KEY AUTOINCREMENT, `person_id` INTEGER NOT NULL, `settled_at` INTEGER NOT NULL, `note` TEXT, FOREIGN KEY (`person_id`) REFERENCES `persons` (`id`) ON UPDATE NO ACTION ON DELETE CASCADE)');
         await database.execute(
-            'CREATE TABLE IF NOT EXISTS `person_entries` (`id` INTEGER PRIMARY KEY AUTOINCREMENT, `person_id` INTEGER NOT NULL, `type` TEXT NOT NULL, `amount` INTEGER NOT NULL, `title` TEXT NOT NULL, `note` TEXT, `entry_date` INTEGER NOT NULL, `due_date` INTEGER, `tracking_code` TEXT, `receipt_path` TEXT, `linked_account_tx_id` INTEGER, `settlement_id` INTEGER, FOREIGN KEY (`person_id`) REFERENCES `persons` (`id`) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY (`linked_account_tx_id`) REFERENCES `transactions` (`id`) ON UPDATE NO ACTION ON DELETE SET NULL, FOREIGN KEY (`settlement_id`) REFERENCES `settlement_checkpoints` (`id`) ON UPDATE NO ACTION ON DELETE SET NULL)');
+            'CREATE TABLE IF NOT EXISTS `person_entries` (`id` INTEGER PRIMARY KEY AUTOINCREMENT, `person_id` INTEGER NOT NULL, `type` TEXT NOT NULL, `amount` INTEGER NOT NULL, `title` TEXT NOT NULL, `note` TEXT, `entry_date` INTEGER NOT NULL, `due_date` INTEGER, `tracking_code` TEXT, `receipt_path` TEXT, `linked_account_tx_id` INTEGER, `settlement_id` INTEGER, `target_entry_id` INTEGER, FOREIGN KEY (`person_id`) REFERENCES `persons` (`id`) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY (`linked_account_tx_id`) REFERENCES `transactions` (`id`) ON UPDATE NO ACTION ON DELETE SET NULL, FOREIGN KEY (`settlement_id`) REFERENCES `settlement_checkpoints` (`id`) ON UPDATE NO ACTION ON DELETE SET NULL, FOREIGN KEY (`target_entry_id`) REFERENCES `person_entries` (`id`) ON UPDATE NO ACTION ON DELETE SET NULL)');
         await database.execute(
             'CREATE TABLE IF NOT EXISTS `person_entry_items` (`id` INTEGER PRIMARY KEY AUTOINCREMENT, `entry_id` INTEGER NOT NULL, `item_title` TEXT NOT NULL, `item_amount` INTEGER NOT NULL, FOREIGN KEY (`entry_id`) REFERENCES `person_entries` (`id`) ON UPDATE NO ACTION ON DELETE CASCADE)');
         await database.execute(
@@ -147,6 +147,8 @@ class _$AppDatabase extends AppDatabase {
             'CREATE INDEX `index_person_entries_person_id` ON `person_entries` (`person_id`)');
         await database.execute(
             'CREATE INDEX `index_person_entries_entry_date` ON `person_entries` (`entry_date`)');
+        await database.execute(
+            'CREATE INDEX `index_person_entries_target_entry_id` ON `person_entries` (`target_entry_id`)');
         await database.execute(
             'CREATE INDEX `index_person_entry_items_entry_id` ON `person_entry_items` (`entry_id`)');
         await database.execute(
@@ -530,7 +532,8 @@ class _$PersonDao extends PersonDao {
                   'tracking_code': item.trackingCode,
                   'receipt_path': item.receiptPath,
                   'linked_account_tx_id': item.linkedAccountTxId,
-                  'settlement_id': item.settlementId
+                  'settlement_id': item.settlementId,
+                  'target_entry_id': item.targetEntryId
                 }),
         _personEntryItemInsertionAdapter = InsertionAdapter(
             database,
@@ -594,7 +597,8 @@ class _$PersonDao extends PersonDao {
                   'tracking_code': item.trackingCode,
                   'receipt_path': item.receiptPath,
                   'linked_account_tx_id': item.linkedAccountTxId,
-                  'settlement_id': item.settlementId
+                  'settlement_id': item.settlementId,
+                  'target_entry_id': item.targetEntryId
                 });
 
   final sqflite.DatabaseExecutor database;
@@ -659,7 +663,7 @@ class _$PersonDao extends PersonDao {
   Future<List<PersonEntry>> getEntriesByPerson(int personId) async {
     return _queryAdapter.queryList(
         'SELECT * FROM person_entries WHERE person_id = ?1 ORDER BY entry_date DESC, id DESC',
-        mapper: (Map<String, Object?> row) => PersonEntry(id: row['id'] as int?, personId: row['person_id'] as int, type: row['type'] as String, amount: row['amount'] as int, title: row['title'] as String, note: row['note'] as String?, entryDate: row['entry_date'] as int, dueDate: row['due_date'] as int?, trackingCode: row['tracking_code'] as String?, receiptPath: row['receipt_path'] as String?, linkedAccountTxId: row['linked_account_tx_id'] as int?, settlementId: row['settlement_id'] as int?),
+        mapper: (Map<String, Object?> row) => PersonEntry(id: row['id'] as int?, personId: row['person_id'] as int, type: row['type'] as String, amount: row['amount'] as int, title: row['title'] as String, note: row['note'] as String?, entryDate: row['entry_date'] as int, dueDate: row['due_date'] as int?, trackingCode: row['tracking_code'] as String?, receiptPath: row['receipt_path'] as String?, linkedAccountTxId: row['linked_account_tx_id'] as int?, settlementId: row['settlement_id'] as int?, targetEntryId: row['target_entry_id'] as int?),
         arguments: [personId]);
   }
 
@@ -679,7 +683,8 @@ class _$PersonDao extends PersonDao {
             trackingCode: row['tracking_code'] as String?,
             receiptPath: row['receipt_path'] as String?,
             linkedAccountTxId: row['linked_account_tx_id'] as int?,
-            settlementId: row['settlement_id'] as int?));
+            settlementId: row['settlement_id'] as int?,
+            targetEntryId: row['target_entry_id'] as int?));
   }
 
   @override
@@ -698,7 +703,8 @@ class _$PersonDao extends PersonDao {
             trackingCode: row['tracking_code'] as String?,
             receiptPath: row['receipt_path'] as String?,
             linkedAccountTxId: row['linked_account_tx_id'] as int?,
-            settlementId: row['settlement_id'] as int?));
+            settlementId: row['settlement_id'] as int?,
+            targetEntryId: row['target_entry_id'] as int?));
   }
 
   @override
@@ -716,7 +722,8 @@ class _$PersonDao extends PersonDao {
             trackingCode: row['tracking_code'] as String?,
             receiptPath: row['receipt_path'] as String?,
             linkedAccountTxId: row['linked_account_tx_id'] as int?,
-            settlementId: row['settlement_id'] as int?),
+            settlementId: row['settlement_id'] as int?,
+            targetEntryId: row['target_entry_id'] as int?),
         arguments: [id]);
   }
 
@@ -899,7 +906,8 @@ class _$PersonDao extends PersonDao {
             trackingCode: row['tracking_code'] as String?,
             receiptPath: row['receipt_path'] as String?,
             linkedAccountTxId: row['linked_account_tx_id'] as int?,
-            settlementId: row['settlement_id'] as int?),
+            settlementId: row['settlement_id'] as int?,
+            targetEntryId: row['target_entry_id'] as int?),
         arguments: [receiptPath]);
   }
 
@@ -1954,16 +1962,18 @@ class _$InstallmentDao extends InstallmentDao {
   Future<void> updatePlanMetadataAtomic(
     InstallmentPlan updatedPlan,
     List<PlanGuarantee> guarantees,
+    Map<int, int> updatedDueDatesByInstallmentId,
   ) async {
     if (database is sqflite.Transaction) {
-      await super.updatePlanMetadataAtomic(updatedPlan, guarantees);
+      await super.updatePlanMetadataAtomic(
+          updatedPlan, guarantees, updatedDueDatesByInstallmentId);
     } else {
       await (database as sqflite.Database)
           .transaction<void>((transaction) async {
         final transactionDatabase = _$AppDatabase(changeListener)
           ..database = transaction;
-        await transactionDatabase.installmentDao
-            .updatePlanMetadataAtomic(updatedPlan, guarantees);
+        await transactionDatabase.installmentDao.updatePlanMetadataAtomic(
+            updatedPlan, guarantees, updatedDueDatesByInstallmentId);
       });
     }
   }

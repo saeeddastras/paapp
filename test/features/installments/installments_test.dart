@@ -1293,5 +1293,96 @@ void main() {
         isTrue,
       );
     });
+
+    test(
+        'UpdateInstallmentPlanUseCase reschedules unpaid due dates, preserves paid rows, and syncs PENDING cheques',
+        () async {
+      final firstDue = Jalali(1404, 1, 31); // 31 Farvardin
+      final rows = JalaliScheduleGenerator.generate(
+        totalCount: 4,
+        installmentAmount: 1000000,
+        firstDueDate: firstDue,
+        intervalType: InstallmentIntervalType.monthly,
+        initialPaidCount: 1, // #1 paid, #2..#4 unpaid
+      );
+
+      final createRes = await CreateInstallmentPlanUseCase(repository)(
+        CreateInstallmentPlanParams(
+          category: InstallmentCategory.bankLoan,
+          subType: InstallmentSubType.bankGeneral,
+          paymentMethod: InstallmentPaymentMethod.cheque,
+          title: 'وام تغییر سررسید',
+          providerName: 'بانک ملی',
+          totalAmount: 4000000,
+          totalCount: 4,
+          initialPaidCount: 1,
+          intervalType: InstallmentIntervalType.monthly,
+          autoCreateCheques: true,
+          scheduleRows: rows,
+        ),
+      );
+      final planId = (createRes as Success<int>).data;
+
+      final before = (await repository.getPlanDetail(planId)
+              as Success<InstallmentPlanSummaryEntity>)
+          .data;
+      final paidDueBefore = before.installments[0].dueDate;
+      final secondInstId = before.installments[1].id!;
+
+      // Move next open installment (#2) to 1404/06/31 -> #3 should be 1404/07/30 (clamped), #4 -> 1404/08/30
+      final newOpenDue = Jalali(1404, 6, 31);
+      final newOpenDueEpoch = JalaliDateUtils.epochFromJalali(newOpenDue);
+
+      final updateRes = await UpdateInstallmentPlanUseCase(repository)(
+        UpdateInstallmentPlanParams(
+          planId: planId,
+          category: InstallmentCategory.bankLoan,
+          subType: InstallmentSubType.bankGeneral,
+          paymentMethod: InstallmentPaymentMethod.cheque,
+          title: 'وام تغییر سررسید',
+          providerName: 'بانک ملی',
+          rescheduleFirstOpenDueDateEpoch: newOpenDueEpoch,
+        ),
+      );
+      expect(updateRes, isA<Success<void>>());
+
+      final after = (await repository.getPlanDetail(planId)
+              as Success<InstallmentPlanSummaryEntity>)
+          .data;
+      // Paid installment #1 MUST remain untouched
+      expect(after.installments[0].dueDate, paidDueBefore);
+      // Unpaid installments #2, #3, #4 shifted with Jalali month-end clamping (normalized to 12:00 local)
+      expect(
+        JalaliDateUtils.compareJalaliDay(
+          JalaliDateUtils.jalaliFromEpoch(after.installments[1].dueDate),
+          Jalali(1404, 6, 31),
+        ),
+        0,
+      );
+      expect(
+        JalaliDateUtils.compareJalaliDay(
+          JalaliDateUtils.jalaliFromEpoch(after.installments[2].dueDate),
+          Jalali(1404, 7, 30),
+        ),
+        0,
+      );
+      expect(
+        JalaliDateUtils.compareJalaliDay(
+          JalaliDateUtils.jalaliFromEpoch(after.installments[3].dueDate),
+          Jalali(1404, 8, 30),
+        ),
+        0,
+      );
+      // Linked PENDING cheque for installment #2 synced atomically
+      final cheques = await dao.getChequesByInstallment(secondInstId);
+      expect(cheques.length, 1);
+      expect(
+        JalaliDateUtils.compareJalaliDay(
+          JalaliDateUtils.jalaliFromEpoch(cheques.first.dueDate),
+          Jalali(1404, 6, 31),
+        ),
+        0,
+      );
+    });
   });
 }

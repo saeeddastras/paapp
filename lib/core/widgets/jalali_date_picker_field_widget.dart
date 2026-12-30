@@ -54,7 +54,14 @@ class _JalaliDatePickerFieldWidgetState
           widget.selectedDate,
         ) !=
         0) {
-      _controller.text = JalaliDateUtils.formatJalali(widget.selectedDate);
+      final formatted = JalaliDateUtils.formatJalali(widget.selectedDate);
+      if (_controller.text != formatted) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _controller.text != formatted) {
+            _controller.text = formatted;
+          }
+        });
+      }
     }
   }
 
